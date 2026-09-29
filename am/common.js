@@ -1,0 +1,82 @@
+'use strict';
+
+// Shared plumbing for the CharacterForge Agent Manager sources (am/*.js): where the
+// request/result/draft files live, the question set (data/questions.json, the same file the
+// Flask app loads), and small JSON helpers. Kept dependency-free so it can be tested
+// without an agent-manager checkout.
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const JOBS_DIR = process.env.CHARACTERFORGE_JOBS_DIR || path.join(ROOT, 'jobs');
+const DRAFTS_DIR = process.env.CHARACTERFORGE_DRAFTS_DIR || path.join(ROOT, 'drafts');
+const CHARACTERS_DIR = process.env.CHARACTERFORGE_DIR || path.join(ROOT, 'characters');
+const SAMPLES_DIR = path.join(ROOT, 'samples');
+const SECOND_BRAIN_DIR = process.env.SECOND_BRAIN_DIR || '<repos>/SecondBrain';
+
+// Low tier: below every bulk source on the ladder (wiki_* 90, hygiene 66-81); adhoc is 10
+// and "always wins". CharacterForge is background work by default; a single request can be
+// filed as premium, which slots in just under adhoc.
+const PRIORITY_LOW = 95;
+const PRIORITY_PREMIUM = 12;
+
+function readJson(p) {
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
+}
+
+function writeJsonAtomic(p, obj) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = `${p}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  fs.renameSync(tmp, p);
+}
+
+const SECTIONS = readJson(path.join(ROOT, 'data', 'questions.json')) || [];
+
+// Pull the first {...} object out of a model reply (tolerates a code fence / stray prose).
+function parseJsonObject(text) {
+  const s = String(text || '');
+  const a = s.indexOf('{'); const b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try { const o = JSON.parse(s.slice(a, b + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+}
+
+// Keep only requested question ids with non-empty string answers.
+function filterDrafts(obj, wantedIds) {
+  const wanted = new Set(wantedIds);
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (wanted.has(k) && typeof v !== 'object' && String(v).trim()) out[k] = String(v).trim();
+  }
+  return out;
+}
+
+function slugify(name) {
+  return String(name || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+}
+
+// The mechanical replacement for the LLM majority vote (registration field
+// `deterministicReviewValidate`, see agent-manager review-task.js). The output is a draft a
+// human edits before saving, so review only has to confirm it is well-formed and usable.
+function validateDraft(task) {
+  const ctx = task.promptContext || {};
+  const resp = String(task.implementResponse || '').trim();
+  if (ctx.kind === 'section') {
+    const got = filterDrafts(parseJsonObject(resp), (ctx.questions || []).map((q) => q.id));
+    return Object.keys(got).length ? { ok: true } : { ok: false, reason: 'reply held no usable JSON answers for the requested questions' };
+  }
+  if (ctx.kind === 'keywords') {
+    return resp.includes(',') && resp.length >= 8 ? { ok: true } : { ok: false, reason: 'keywords reply is not a comma-separated tag list' };
+  }
+  if (ctx.kind === 'backstory') {
+    return resp.length >= 200 ? { ok: true } : { ok: false, reason: `backstory reply too short (${resp.length} chars)` };
+  }
+  return { ok: false, reason: `unknown request kind "${ctx.kind}"` };
+}
+
+module.exports = {
+  ROOT, JOBS_DIR, DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR, SECOND_BRAIN_DIR,
+  PRIORITY_LOW, PRIORITY_PREMIUM, SECTIONS,
+  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, slugify, validateDraft,
+};

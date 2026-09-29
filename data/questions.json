@@ -1,0 +1,85 @@
+[
+  {"id": "identity", "title": "Core identity", "core": true, "questions": [
+    {"id": "name", "prompt": "Name, nicknames, titles?"},
+    {"id": "species", "prompt": "Species / race?"},
+    {"id": "age", "prompt": "Age, and how is age portrayed (visually vs. actual)?"},
+    {"id": "pronouns", "prompt": "Gender / pronouns?"},
+    {"id": "role", "prompt": "Role / occupation / class / archetype?"},
+    {"id": "hook", "prompt": "One-line concept or hook (the elevator pitch)?"},
+    {"id": "silhouette", "prompt": "What single detail makes them instantly recognizable in silhouette?"}
+  ]},
+  {"id": "appearance", "title": "Appearance", "core": true, "questions": [
+    {"id": "build", "prompt": "Build, height, distinguishing physical features?"},
+    {"id": "clothing", "prompt": "Signature clothing, props, or accessories?"},
+    {"id": "palette", "prompt": "Color palette, and does it carry symbolic meaning?"},
+    {"id": "iconography", "prompt": "Visual tells that should recur across every image of them?"},
+    {"id": "species_traits", "prompt": "Species-specific traits (fur/scales/wings/horns) and how they're worn or carried?"}
+  ]},
+  {"id": "personality", "title": "Personality", "core": false, "questions": [
+    {"id": "temperament", "prompt": "Core temperament, in 2-3 adjectives?"},
+    {"id": "mask", "prompt": "Public mask vs. private self?"},
+    {"id": "self_awareness", "prompt": "What are they self-aware of vs. genuinely unaware of about themselves?"},
+    {"id": "humor", "prompt": "Sense of humor: what do they find funny, and are they funny on purpose or by accident?"},
+    {"id": "triggers", "prompt": "What reliably makes them laugh, cry, or lose their temper?"}
+  ]},
+  {"id": "background", "title": "Background & history", "core": false, "questions": [
+    {"id": "origin", "prompt": "Origin story: where do they come from, literally?"},
+    {"id": "formative_event", "prompt": "The one formative event that made them who they are?"},
+    {"id": "family", "prompt": "Family, mentors, or formative relationships?"},
+    {"id": "secrets", "prompt": "Secrets they're keeping, from the audience, other characters, or themselves?"},
+    {"id": "regret", "prompt": "Biggest regret or unresolved wound?"}
+  ]},
+  {"id": "motivations", "title": "Motivations & goals", "core": false, "questions": [
+    {"id": "immediate_goal", "prompt": "Immediate goal (this scene/story)?"},
+    {"id": "long_goal", "prompt": "Long-term goal?"},
+    {"id": "fear_of_loss", "prompt": "What are they most afraid of losing?"},
+    {"id": "conflict", "prompt": "Internal conflict (want vs. need) and external conflict (what's stopping them)?"}
+  ]},
+  {"id": "relationships", "title": "Relationships", "core": false, "questions": [
+    {"id": "allies", "prompt": "Allies: who do they trust, and why?"},
+    {"id": "rivals", "prompt": "Rivals / enemies: personal or circumstantial?"},
+    {"id": "romance", "prompt": "Romantic interests, if any?"},
+    {"id": "treatment", "prompt": "How do they treat strangers vs. close friends vs. people they consider beneath them?"}
+  ]},
+  {"id": "abilities", "title": "Abilities & skills", "core": false, "questions": [
+    {"id": "competencies", "prompt": "Core competencies: what are they actually good at?"},
+    {"id": "powers", "prompt": "Magical / technological / supernatural abilities, with real limits or costs?"},
+    {"id": "blind_spots", "prompt": "Blind spots: what are they surprisingly bad at?"}
+  ]},
+  {"id": "flaws", "title": "Flaws & fears", "core": false, "questions": [
+    {"id": "fatal_flaw", "prompt": "Fatal flaw: what will eventually cause them real trouble?"},
+    {"id": "phobias", "prompt": "Phobias or irrational fears?"},
+    {"id": "vices", "prompt": "Vices or bad habits?"}
+  ]},
+  {"id": "voice", "title": "Voice & mannerisms", "core": false, "questions": [
+    {"id": "speech", "prompt": "Speech pattern, verbal tics, catchphrases?"},
+    {"id": "body_language", "prompt": "How do they stand, gesture, fidget?"},
+    {"id": "entrance", "prompt": "How do they make an entrance or an exit?"}
+  ]},
+  {"id": "world", "title": "World context", "core": false, "questions": [
+    {"id": "faction", "prompt": "Faction, allegiance, or affiliation?"},
+    {"id": "story_role", "prompt": "Role in the larger story: protagonist, antagonist, comic relief, mascot, background color?"},
+    {"id": "reputation", "prompt": "Reputation: how do others talk about them when they're not around?"}
+  ]},
+  {"id": "production", "title": "Story / production role", "core": false, "questions": [
+    {"id": "function", "prompt": "Narrative function (hero, foil, mascot, obstacle)?"},
+    {"id": "money_shot", "prompt": "Signature money-shot moment: the single image/beat that sells the character?"},
+    {"id": "emotional_beat", "prompt": "What key emotional beat must they land for a piece to work?"}
+  ]},
+  {"id": "dnd", "title": "D&D 5e sheet (optional)", "core": false, "optional": true, "questions": [
+    {"id": "dnd_class", "prompt": "Race / class / subclass, level?"},
+    {"id": "alignment", "prompt": "Alignment?"},
+    {"id": "abilities_scores", "prompt": "Ability scores (STR/DEX/CON/INT/WIS/CHA)?"},
+    {"id": "proficiencies", "prompt": "Proficient skills, saving throws, languages?"},
+    {"id": "dnd_background", "prompt": "5e Background?"},
+    {"id": "traits_ideals", "prompt": "Personality traits / ideals / bonds / flaws (5e four-box shorthand)?"},
+    {"id": "equipment", "prompt": "Equipment / inventory?"},
+    {"id": "spells", "prompt": "Spells or special abilities, with slots/uses?"},
+    {"id": "combat_stats", "prompt": "HP, AC, initiative, speed?"},
+    {"id": "dm_hooks", "prompt": "Backstory hooks a DM could use to pull this character into a plot?"}
+  ]},
+  {"id": "continuity", "title": "Living-character hooks", "core": false, "optional": true, "questions": [
+    {"id": "birthday", "prompt": "Birthday, and what should visibly change as they age?"},
+    {"id": "allowed_changes", "prompt": "What story consequences may permanently alter this record (injury, reputation, relationships, level-up)?"}
+  ]}
+]

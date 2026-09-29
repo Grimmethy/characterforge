@@ -6,7 +6,7 @@ each unanswered request into an Agent Manager task, so the pipeline's workers, G
 arbitration and pinned context run the model call. When the task is applied, am/ writes
 `jobs/results/<id>.json`, which the UI polls.
 
-    request: {id, kind: section|keywords|backstory, seed, name, section, section_title,
+    request: {id, kind: section|keywords|backstory, priority: low|premium, seed, name, section, section_title,
               questions: [{id, prompt}], known: {qid: answer}, created}
     result : {id, status: done|error, drafts|text, error?, finished}
 """
@@ -45,7 +45,11 @@ def _read(path):
         return None
 
 
-def submit_section(seed, section_id, answers):
+def _tier(priority):
+    return "premium" if priority == "premium" else "low"
+
+
+def submit_section(seed, section_id, answers, priority="low"):
     """Request drafts for a section's blank questions. Returns job id, or None if the
     section has nothing left to draft."""
     sec = questions.SECTION_BY_ID[section_id]
@@ -53,15 +57,15 @@ def submit_section(seed, section_id, answers):
             if not str(answers.get(q[0], "")).strip()]
     if not todo:
         return None
-    return _submit({"kind": "section", "seed": seed, "section": section_id,
+    return _submit({"kind": "section", "priority": _tier(priority), "seed": seed, "section": section_id,
                     "section_title": sec["title"], "questions": todo,
                     "known": {k: v for k, v in answers.items() if str(v).strip()}})
 
 
-def submit_text(kind, name, answers):
+def submit_text(kind, name, answers, priority="low"):
     keys = (_KEYWORD_KEYS if kind == "keywords"
             else tuple(a for a in answers if a not in _MECHANICS_KEYS))
-    return _submit({"kind": kind, "name": name,
+    return _submit({"kind": kind, "priority": _tier(priority), "name": name,
                     "known": {k: answers[k] for k in keys if str(answers.get(k, "")).strip()}})
 
 

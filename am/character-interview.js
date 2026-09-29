@@ -1,34 +1,37 @@
 'use strict';
 
-// character_interview: the CharacterForge task source. Same shape as wikiforge's
-// wiki_transcript_extract (agent-manager/docs/PLUGIN_API.md): next() scans a pool -- here
-// CharacterForge's own jobs/requests/ -- and emits one task per request that has no
-// result yet; the approved implement response is applied by am/apply.js (results/<id>.json).
+// character_interview / character_interview_premium: the CharacterForge MANUAL interview
+// sources. Same shape as wikiforge's wiki_transcript_extract (agent-manager
+// docs/PLUGIN_API.md): next() scans a pool -- CharacterForge's own jobs/requests/ -- and
+// emits one task per request with no result yet; the approved implement response is applied
+// by applyCharacterInterview (jobs/results/<id>.json), which the UI polls.
 //
 // Model calls therefore run on Agent Manager's workers, under its GPU arbitration and
 // pinned num_ctx. CharacterForge itself never talks to Ollama.
+//
+// Two registrations share one implementation, split by the request's `priority`:
+//   character_interview          low tier (default): background work, yields to everything
+//   character_interview_premium  the request was filed with "premium priority"
+// Review is deterministic (no majority vote): the draft is edited by a human anyway.
 
 const fs = require('fs');
 const path = require('path');
 const { registerTaskSource } = require('agent-manager/src/task-source-registry.js');
 const { planPrompt, implementPrompt } = require('./prompts.js');
+const {
+  JOBS_DIR, PRIORITY_LOW, PRIORITY_PREMIUM,
+  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft,
+} = require('./common.js');
 
 const DOMAIN = 'character_content';
-const SOURCE = 'character_interview';
-// Interactive, a person is waiting on it: rank above bulk/hygiene work. Tunable once we
-// see how it interleaves with the priority ladder on the Job List.
-const PRIORITY = 10;
+const SOURCE_LOW = 'character_interview';
+const SOURCE_PREMIUM = 'character_interview_premium';
 
-const JOBS_DIR = process.env.CHARACTERFORGE_JOBS_DIR || path.join(__dirname, '..', 'jobs');
 const dirs = () => ({ req: path.join(JOBS_DIR, 'requests'), res: path.join(JOBS_DIR, 'results') });
+const taskIdFor = (requestId) => `character-interview-${requestId}`.toLowerCase();
 
-function readJson(p) {
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
-}
-
-function taskIdFor(requestId) { return `character-interview-${requestId}`.toLowerCase(); }
-
-function nextCharacterInterviewTask({ taskIdExistsInQueue }) {
+// tier: 'low' | 'premium'. A request with no/unknown priority is low.
+function nextCharacterInterviewTask({ taskIdExistsInQueue, tier = 'low' }) {
   const { req, res } = dirs();
   let files;
   try { files = fs.readdirSync(req).filter((f) => f.endsWith('.json')).sort(); } catch { return null; }
@@ -38,10 +41,11 @@ function nextCharacterInterviewTask({ taskIdExistsInQueue }) {
     if (taskIdExistsInQueue(taskIdFor(id))) continue;
     const r = readJson(path.join(req, f));
     if (!r || !r.kind) continue;
+    if ((r.priority === 'premium' ? 'premium' : 'low') !== tier) continue;
     return {
       id: taskIdFor(id),
       domain: DOMAIN,
-      source: SOURCE,
+      source: tier === 'premium' ? SOURCE_PREMIUM : SOURCE_LOW,
       title: r.kind === 'section'
         ? `Interview: draft "${r.section_title}" answers for a character`
         : `Interview: draft ${r.kind} for ${r.name || 'a character'}`,
@@ -55,61 +59,44 @@ function nextCharacterInterviewTask({ taskIdExistsInQueue }) {
   return null;
 }
 
-// Pull the first {...} object out of a model reply (tolerates a stray code fence / prose).
-function parseJsonObject(text) {
-  const s = String(text || '');
-  const a = s.indexOf('{'); const b = s.lastIndexOf('}');
-  if (a < 0 || b <= a) return null;
-  try { const o = JSON.parse(s.slice(a, b + 1)); return o && typeof o === 'object' ? o : null; } catch { return null; }
-}
-
-function writeResult(id, body) {
-  const { res } = dirs();
-  fs.mkdirSync(res, { recursive: true });
-  const tmp = path.join(res, `${id}.json.tmp`);
-  fs.writeFileSync(tmp, JSON.stringify({ id, finished: new Date().toISOString(), ...body }, null, 2));
-  fs.renameSync(tmp, path.join(res, `${id}.json`));
-}
-
 // The real write. Always writes a result (done or error) so the UI stops polling and the
 // request is never regenerated as a duplicate task.
 function applyCharacterInterview({ task }) {
   const ctx = task.promptContext;
+  const resFile = path.join(dirs().res, `${ctx.requestId}.json`);
+  const write = (body) => writeJsonAtomic(resFile, { id: ctx.requestId, finished: new Date().toISOString(), ...body });
   const response = String(task.implementResponse || '').trim();
   if (ctx.kind === 'section') {
-    const obj = parseJsonObject(response);
-    const wanted = new Set((ctx.questions || []).map((q) => q.id));
-    const drafts = {};
-    for (const [k, v] of Object.entries(obj || {})) {
-      if (wanted.has(k) && String(v).trim()) drafts[k] = String(v).trim();
-    }
+    const drafts = filterDrafts(parseJsonObject(response), (ctx.questions || []).map((q) => q.id));
     if (!Object.keys(drafts).length) {
-      writeResult(ctx.requestId, { status: 'error', error: 'model reply held no usable answers for the requested questions' });
+      write({ status: 'error', error: 'model reply held no usable answers for the requested questions' });
       return { skipped: true, reason: `${ctx.requestId}: no parseable drafts` };
     }
-    writeResult(ctx.requestId, { status: 'done', drafts });
-    return { file: path.join(dirs().res, `${ctx.requestId}.json`), drafted: Object.keys(drafts).length };
+    write({ status: 'done', drafts });
+    return { file: resFile, drafted: Object.keys(drafts).length };
   }
   if (!response) {
-    writeResult(ctx.requestId, { status: 'error', error: 'empty model reply' });
+    write({ status: 'error', error: 'empty model reply' });
     return { skipped: true, reason: `${ctx.requestId}: empty ${ctx.kind} reply` };
   }
-  writeResult(ctx.requestId, { status: 'done', text: response });
-  return { file: path.join(dirs().res, `${ctx.requestId}.json`), chars: response.length };
+  write({ status: 'done', text: response });
+  return { file: resFile, chars: response.length };
 }
 
 function register({ taskIdExistsInQueue }) {
-  registerTaskSource(SOURCE, {
-    priority: PRIORITY,
-    next: () => nextCharacterInterviewTask({ taskIdExistsInQueue }),
+  const common = {
     buildPlanPrompt: planPrompt,
     buildImplementPrompt: implementPrompt,
-    // A one-shot creative draft the user is waiting on and can simply click again:
-    // no blind redraft-and-retry cycle (agent-manager core PR #501).
+    // Mechanical review instead of the LLM majority vote (agent-manager review-task.js).
+    deterministicReviewValidate: validateDraft,
+    // A one-shot creative draft the user is waiting on and can simply click again: no blind
+    // redraft-and-retry cycle (agent-manager core PR #501).
     noAutoRetry: true,
-    // No `apply` field: like wiki_content, this domain is intercepted before writeArtifact's
-    // per-source dispatch; see the seam registered in ../register.js.
-  });
+    // No `apply` field: this domain is intercepted before writeArtifact's per-source
+    // dispatch; see the domain apply registered in ../register.js.
+  };
+  registerTaskSource(SOURCE_LOW, { ...common, priority: PRIORITY_LOW, next: () => nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'low' }) });
+  registerTaskSource(SOURCE_PREMIUM, { ...common, priority: PRIORITY_PREMIUM, next: () => nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'premium' }) });
 }
 
-module.exports = { register, nextCharacterInterviewTask, applyCharacterInterview, parseJsonObject, DOMAIN, SOURCE };
+module.exports = { register, nextCharacterInterviewTask, applyCharacterInterview, DOMAIN, SOURCE_LOW, SOURCE_PREMIUM };

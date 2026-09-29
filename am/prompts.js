@@ -21,9 +21,10 @@ function knownBlock(known) {
 }
 
 function context(ctx) {
+  const seedLine = `${ctx.seedLabel || 'Seed idea'}: ${ctx.seed}`;
   if (ctx.kind === 'section') {
     return [
-      `Seed idea: ${ctx.seed}`,
+      seedLine,
       '',
       'Already decided:',
       knownBlock(ctx.known),
@@ -33,7 +34,11 @@ function context(ctx) {
       ...ctx.questions.map((q) => `- ${q.id}: ${q.prompt}`),
     ].join('\n');
   }
-  return [`Character: ${ctx.name || '(unnamed)'}`, 'Notes:', knownBlock(ctx.known)].join('\n');
+  // keywords / backstory: derive from the answers; autofill also carries the author's own note.
+  const lines = [`Character: ${ctx.name || '(unnamed)'}`];
+  if (ctx.seed) lines.push(seedLine);
+  lines.push('Notes:', knownBlock(ctx.known));
+  return lines.join('\n');
 }
 
 function planPrompt(task) {

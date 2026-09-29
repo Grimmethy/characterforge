@@ -13,6 +13,10 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
     POST /api/interview/section         {seed, section, answers} -> {job_id} | {job_id:null}
     POST /api/interview/text            {kind: keywords|backstory, name, answers} -> {job_id}
     GET  /api/interview/job/<id>        -> {status: pending|done|error, drafts|text, error}
+    (both POSTs take an optional priority: "premium"; the default is low)
+    GET  /api/drafts                    auto-mode proposals (drafting|ready)
+    GET  /api/drafts/<slug>
+    POST /api/drafts/<slug>/accept|dismiss
 
 Interview drafting is NOT done here: requests are filed for Agent Manager's
 `character_interview` task source (see core/jobs.py, am/), so the pipeline runs the model.
@@ -25,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
-from core import jobs, questions, store  # noqa: E402
+from core import drafts, jobs, questions, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -56,7 +60,8 @@ def health():
 
 @app.route("/api/config")
 def config():
-    return jsonify({"pending_jobs": jobs.pending_count(), "jobs_dir": jobs.JOBS_DIR})
+    return jsonify({"pending_jobs": jobs.pending_count(), "jobs_dir": jobs.JOBS_DIR,
+                    "drafts_ready": sum(1 for d in drafts.list_open() if d["status"] == "ready")})
 
 
 @app.route("/api/questions")
@@ -89,7 +94,7 @@ def interview_section():
         return jsonify({"error": "unknown section"}), 400
     if not (b.get("seed") or "").strip():
         return jsonify({"error": "seed is required"}), 400
-    return jsonify({"job_id": jobs.submit_section(b["seed"], b["section"], b.get("answers") or {})})
+    return jsonify({"job_id": jobs.submit_section(b["seed"], b["section"], b.get("answers") or {}, b.get("priority") or "low")})
 
 
 @app.route("/api/interview/text", methods=["POST"])
@@ -97,13 +102,32 @@ def interview_text():
     b = request.get_json(silent=True) or {}
     if b.get("kind") not in ("keywords", "backstory"):
         return jsonify({"error": "kind must be keywords or backstory"}), 400
-    return jsonify({"job_id": jobs.submit_text(b["kind"], b.get("name") or "", b.get("answers") or {})})
+    return jsonify({"job_id": jobs.submit_text(b["kind"], b.get("name") or "", b.get("answers") or {}, b.get("priority") or "low")})
 
 
 @app.route("/api/interview/job/<jid>")
 def interview_job(jid):
     st = jobs.status(jid)
     return (jsonify(st), 200) if st else (jsonify({"error": "unknown job"}), 404)
+
+
+@app.route("/api/drafts")
+def drafts_list():
+    return jsonify(drafts.list_open())
+
+
+@app.route("/api/drafts/<slug>")
+def drafts_get(slug):
+    d = drafts.get(slug)
+    return (jsonify(d), 200) if d else (jsonify({"error": "not found"}), 404)
+
+
+@app.route("/api/drafts/<slug>/<action>", methods=["POST"])
+def drafts_resolve(slug, action):
+    if action not in ("accept", "dismiss"):
+        return jsonify({"error": "action must be accept or dismiss"}), 400
+    d = drafts.resolve(slug, "accepted" if action == "accept" else "dismissed")
+    return (jsonify({"slug": slug, "status": d["status"]}), 200) if d else (jsonify({"error": "not found"}), 404)
 
 
 if __name__ == "__main__":

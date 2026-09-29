@@ -6,6 +6,8 @@
   <h1>CharacterForge</h1>
   <button id="new" class="primary">+ New character</button>
   <div id="list"></div>
+  <h3 id="draftsHead" class="muted" hidden>Auto-drafts to review</h3>
+  <div id="drafts"></div>
   <div id="status" class="muted"></div>
 </aside>
 <main id="main">
@@ -13,15 +15,17 @@
   <div id="editor" hidden>
     <div class="bar">
       <input id="name" placeholder="Name">
-      <span id="badge" class="badge" hidden>sample: saving makes your own copy</span>
+      <span id="badge" class="badge" hidden></span>
       <span class="grow"></span>
       <button id="save" class="primary">Save</button>
       <button id="del">Delete</button>
+      <button id="dismiss" hidden>Dismiss draft</button>
     </div>
     <details open class="seedbox"><summary>Interview</summary>
       <textarea id="seed" rows="3" placeholder="Seed idea, e.g. 'a grumpy dwarf lighthouse keeper who secretly writes love poems'"></textarea>
       <button id="draftAll">Draft all empty answers</button>
-      <span class="muted">Fills only blank answers, one section at a time. Edit anything before saving.</span>
+      <label class="muted"><input type="checkbox" id="premium"> Premium priority</label>
+      <span class="muted">Runs as a low-priority Agent Manager task by default (minutes). Fills only blank answers; edit anything before saving.</span>
     </details>
     <div id="sections"></div>
     <section class="sec"><h2>Keywords <button id="genKw" class="small">Draft from appearance</button></h2>

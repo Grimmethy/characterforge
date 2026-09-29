@@ -11,6 +11,7 @@ process.env.CHARACTERFORGE_JOBS_DIR = jobsDir;
 
 const registry = require('agent-manager/src/task-source-registry.js');
 const ci = require('../am/character-interview.js');
+const { validateDraft } = require('../am/common.js');
 const { planPrompt, implementPrompt } = require('../am/prompts.js');
 
 function request(id, body) {
@@ -21,14 +22,41 @@ const none = () => false;
 const sectionReq = { kind: 'section', seed: 'a dwarf', section: 'identity', section_title: 'Core identity',
   questions: [{ id: 'species', prompt: 'Species?' }, { id: 'role', prompt: 'Role?' }], known: { name: 'Borin' } };
 
-test('registers as a task source with prompts and no apply field', () => {
+test('registers a LOW and a PREMIUM source: deterministic review, no apply field', () => {
   registry.clearRegistry();
   ci.register({ taskIdExistsInQueue: none });
-  const s = registry.getRegisteredSource('character_interview');
-  assert.strictEqual(s.priority, 10);
-  assert.strictEqual(s.noAutoRetry, true);
-  assert.strictEqual(typeof s.next, 'function');
-  assert.strictEqual(s.apply, undefined); // domain-intercepted, like wiki_content
+  const low = registry.getRegisteredSource('character_interview');
+  const prem = registry.getRegisteredSource('character_interview_premium');
+  assert.strictEqual(low.priority, 95);   // below every bulk source (wiki 90, hygiene 66-81)
+  assert.strictEqual(prem.priority, 12);  // just under adhoc (10)
+  for (const s of [low, prem]) {
+    assert.strictEqual(s.noAutoRetry, true);
+    assert.strictEqual(typeof s.deterministicReviewValidate, 'function'); // no majority vote
+    assert.strictEqual(s.apply, undefined); // domain-intercepted
+  }
+});
+
+test('a premium request is offered ONLY by the premium source, a plain one only by low', () => {
+  request('20260102-000001-pppppp', { ...sectionReq, priority: 'premium' });
+  request('20260102-000002-llllll', sectionReq); // no priority field: low
+  const prem = ci.nextCharacterInterviewTask({ taskIdExistsInQueue: none, tier: 'premium' });
+  assert.strictEqual(prem.id, 'character-interview-20260102-000001-pppppp');
+  assert.strictEqual(prem.source, 'character_interview_premium');
+  const low = ci.nextCharacterInterviewTask({ taskIdExistsInQueue: (id) => !id.includes('20260102-000002'), tier: 'low' });
+  assert.strictEqual(low.id, 'character-interview-20260102-000002-llllll');
+  assert.strictEqual(low.source, 'character_interview');
+  for (const f of ['20260102-000001-pppppp', '20260102-000002-llllll']) fs.unlinkSync(path.join(jobsDir, 'requests', `${f}.json`));
+});
+
+test('deterministic validator accepts usable drafts and rejects unusable ones', () => {
+  const sec = { promptContext: { kind: 'section', questions: [{ id: 'species' }] } };
+  assert.strictEqual(validateDraft({ ...sec, implementResponse: '{"species":"Dwarf"}' }).ok, true);
+  assert.strictEqual(validateDraft({ ...sec, implementResponse: '{"other":"x"}' }).ok, false);
+  assert.strictEqual(validateDraft({ ...sec, implementResponse: 'no json here' }).ok, false);
+  assert.strictEqual(validateDraft({ promptContext: { kind: 'keywords' }, implementResponse: '1boy, dwarf, beard' }).ok, true);
+  assert.strictEqual(validateDraft({ promptContext: { kind: 'keywords' }, implementResponse: 'a dwarf' }).ok, false);
+  assert.strictEqual(validateDraft({ promptContext: { kind: 'backstory' }, implementResponse: 'x'.repeat(250) }).ok, true);
+  assert.strictEqual(validateDraft({ promptContext: { kind: 'backstory' }, implementResponse: 'too short' }).ok, false);
 });
 
 test('next() emits oldest unanswered request, skips answered and already-queued', () => {

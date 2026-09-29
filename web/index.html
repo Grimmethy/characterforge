@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CharacterForge</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<aside id="side">
+  <h1>CharacterForge</h1>
+  <button id="new" class="primary">+ New character</button>
+  <div id="list"></div>
+  <div id="status" class="muted"></div>
+</aside>
+<main id="main">
+  <div id="empty" class="muted">Pick a character, or start a new one.</div>
+  <div id="editor" hidden>
+    <div class="bar">
+      <input id="name" placeholder="Name">
+      <span id="badge" class="badge" hidden>sample: saving makes your own copy</span>
+      <span class="grow"></span>
+      <button id="save" class="primary">Save</button>
+      <button id="del">Delete</button>
+    </div>
+    <details open class="seedbox"><summary>Interview</summary>
+      <textarea id="seed" rows="3" placeholder="Seed idea, e.g. 'a grumpy dwarf lighthouse keeper who secretly writes love poems'"></textarea>
+      <button id="draftAll">Draft all empty answers</button>
+      <span class="muted">Fills only blank answers, one section at a time. Edit anything before saving.</span>
+    </details>
+    <div id="sections"></div>
+    <section class="sec"><h2>Keywords <button id="genKw" class="small">Draft from appearance</button></h2>
+      <textarea id="keywords" rows="4" placeholder="Danbooru-style tags read by PromptForge"></textarea></section>
+    <section class="sec"><h2>Backstory <button id="genBs" class="small">Draft from answers</button></h2>
+      <textarea id="backstory" rows="10"></textarea></section>
+  </div>
+</main>
+<script src="app.js"></script></body></html>

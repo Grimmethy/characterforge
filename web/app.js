@@ -1,12 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 let QS = [], cur = null; // cur = {slug, sample, draft?}
-const api = async (path, opts) => {
-  const r = await fetch(path, opts && opts.body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(opts.body), ...opts} : opts);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
-};
+const api = makeApi(fetch); // web/api.js
 const priority = () => ($('premium').checked ? 'premium' : 'low');
 const areas = () => [...document.querySelectorAll('#sections textarea')];
 const answers = () => Object.fromEntries(areas().map((t) => [t.dataset.q, t.value.trim()]).filter(([, v]) => v));
@@ -27,7 +22,9 @@ async function refresh() {
   $('drafts').innerHTML = dr.map((d) => `<div class="item" data-d="${d.slug}">${d.name}<small>${d.status === 'ready' ? 'ready to review' : 'drafting… ' + d.progress}</small></div>`).join('');
   document.querySelectorAll('.item[data-d]').forEach((el) => el.onclick = () => openDraft(el.dataset.d));
   const cfg = await api('/api/config');
-  $('status').textContent = `${cfg.pending_jobs} interview job(s) queued in Agent Manager`;
+  $('status').textContent = cfg.pending_jobs
+    ? `${cfg.pending_jobs} interview job(s) waiting on Agent Manager (oldest ${mmss(cfg.oldest_pending_seconds || 0)})` + (cfg.oldest_pending_seconds > 180 ? ' - is the characterforge plugin active in AM?' : '')
+    : 'no interview jobs waiting';
 }
 
 function fill(c) {
@@ -62,26 +59,30 @@ async function open(slug) { const c = await api('/api/characters/' + slug); cur 
 // job, then poll its result. Queue latency is minutes, not seconds, so the button shows
 // "queued" and the UI stays usable meanwhile.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function runJob(start) {
+async function runJob(start, onWait) {
   const {job_id} = await start();
   if (!job_id) return null; // nothing left to draft
+  const t0 = Date.now();
   for (;;) {
+    if (onWait) onWait(Math.round((Date.now() - t0) / 1000));
     const st = await api('/api/interview/job/' + job_id);
     if (st.status === 'done') return st;
     if (st.status === 'error') throw new Error(st.error || 'job failed');
     await sleep(4000);
   }
 }
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 async function withBusy(btn, label, fn) {
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
-  try { return await fn(); } catch (e) { alert('Draft failed: ' + e.message); } finally { btn.disabled = false; btn.textContent = old; }
+  const wait = (s) => { btn.textContent = `queued ${mmss(s)}`; };
+  try { return await fn(wait); } catch (e) { alert('Draft failed: ' + e.message); } finally { btn.disabled = false; btn.textContent = old; }
 }
 
 async function draft(sectionId, btn) {
   const seed = $('seed').value.trim() || `${$('name').value} ${answers().hook || ''}`.trim();
   if (!seed) return alert('Add a seed idea or a name first.');
-  await withBusy(btn, 'queued…', async () => {
-    const st = await runJob(() => api('/api/interview/section', {body: {seed, section: sectionId, answers: answers(), priority: priority()}}));
+  await withBusy(btn, 'queued…', async (wait) => {
+    const st = await runJob(() => api('/api/interview/section', {body: {seed, section: sectionId, answers: answers(), priority: priority()}}), wait);
     if (!st) return;
     for (const [q, v] of Object.entries(st.drafts)) {
       const t = document.querySelector(`textarea[data-q="${q}"]`);
@@ -92,8 +93,8 @@ async function draft(sectionId, btn) {
 }
 
 async function gen(kind, btn) {
-  await withBusy(btn, 'queued…', async () => {
-    const st = await runJob(() => api('/api/interview/text', {body: {kind, name: $('name').value, answers: answers(), priority: priority()}}));
+  await withBusy(btn, 'queued…', async (wait) => {
+    const st = await runJob(() => api('/api/interview/text', {body: {kind, name: $('name').value, answers: answers(), priority: priority()}}), wait);
     if (st) $(kind).value = st.text;
   });
 }

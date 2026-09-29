@@ -62,7 +62,8 @@ def health():
 
 @app.route("/api/config")
 def config():
-    return jsonify({"pending_jobs": jobs.pending_count(), "jobs_dir": jobs.JOBS_DIR,
+    return jsonify({"pending_jobs": jobs.pending_count(), "oldest_pending_seconds": jobs.oldest_pending_seconds(),
+                    "jobs_dir": jobs.JOBS_DIR,
                     "drafts_ready": sum(1 for d in drafts.list_open() if d["status"] == "ready")})
 
 

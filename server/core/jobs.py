@@ -94,3 +94,15 @@ def pending_count():
     except OSError:
         return 0
     return len(reqs - done)
+
+
+def oldest_pending_seconds():
+    """Age of the oldest request with no result yet (0 if none), so the UI can flag a queue
+    that Agent Manager is not draining."""
+    try:
+        reqs = [f for f in os.listdir(REQ_DIR) if f.endswith(".json")]
+        done = {f for f in os.listdir(RES_DIR) if f.endswith(".json")}
+    except OSError:
+        return 0
+    ages = [time.time() - os.path.getmtime(os.path.join(REQ_DIR, f)) for f in reqs if f not in done]
+    return int(max(ages)) if ages else 0

@@ -26,7 +26,7 @@ const { registerTaskSource } = require('agent-manager/src/task-source-registry.j
 const { planPrompt, implementPrompt } = require('./prompts.js');
 const {
   DRAFTS_DIR, CHARACTERS_DIR, PRIORITY_LOW, SECTIONS,
-  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft,
+  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft, domainConfigured,
 } = require('./common.js');
 
 const DOMAIN = 'character_content';
@@ -160,7 +160,7 @@ function applyCharacterAutofill({ task }) {
 function register({ taskIdExistsInQueue }) {
   registerTaskSource(SOURCE, {
     priority: PRIORITY_LOW,
-    next: () => nextCharacterAutofillTask({ taskIdExistsInQueue }),
+    next: () => (domainConfigured() ? nextCharacterAutofillTask({ taskIdExistsInQueue }) : null),
     buildPlanPrompt: planPrompt,
     buildImplementPrompt: implementPrompt,
     deterministicReviewValidate: validateDraft,

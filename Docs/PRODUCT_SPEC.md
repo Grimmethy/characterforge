@@ -72,9 +72,9 @@ See `Docs/AM_INTEGRATION.md`.
    log format is unspecified; reconcile with the character_generator_system idea before
    the Story plugin starts.
 3. **D&D sheet render/export** (Markdown table vs printable PDF): not built.
-4. **Wiring not applied:** the core `domain-apply-route` PR (needed to apply any task), the
-   `plugins.json` entry, `AGENT_MANAGER_REGISTER_PATH`, registering `characterforge-pipeline/`
-   as a project, and a GitHub remote. See AM_INTEGRATION.md.
+4. **Wiring applied 2026-09-29** (plugins.json entry, `character_content` domain); it becomes
+   active once the live agent-manager checkout has core PR #503 (see AM_INTEGRATION.md). Not yet
+   exercised with a real model.
 5. ~~New vault notes~~ **Done:** a systemd user path unit + 30-minute timer imports them
    automatically (`deploy/install-vault-trigger.sh`; see AM_INTEGRATION.md). Notes an entry is
    *appended* to are not re-imported (imports never overwrite).

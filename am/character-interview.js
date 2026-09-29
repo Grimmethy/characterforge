@@ -20,7 +20,7 @@ const { registerTaskSource } = require('agent-manager/src/task-source-registry.j
 const { planPrompt, implementPrompt } = require('./prompts.js');
 const {
   JOBS_DIR, PRIORITY_LOW, PRIORITY_PREMIUM,
-  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft,
+  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft, domainConfigured,
 } = require('./common.js');
 
 const DOMAIN = 'character_content';
@@ -95,8 +95,8 @@ function register({ taskIdExistsInQueue }) {
     // No `apply` field: this domain is intercepted before writeArtifact's per-source
     // dispatch; see the domain apply registered in ../register.js.
   };
-  registerTaskSource(SOURCE_LOW, { ...common, priority: PRIORITY_LOW, next: () => nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'low' }) });
-  registerTaskSource(SOURCE_PREMIUM, { ...common, priority: PRIORITY_PREMIUM, next: () => nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'premium' }) });
+  registerTaskSource(SOURCE_LOW, { ...common, priority: PRIORITY_LOW, next: () => (domainConfigured() ? nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'low' }) : null) });
+  registerTaskSource(SOURCE_PREMIUM, { ...common, priority: PRIORITY_PREMIUM, next: () => (domainConfigured() ? nextCharacterInterviewTask({ taskIdExistsInQueue, tier: 'premium' }) : null) });
 }
 
 module.exports = { register, nextCharacterInterviewTask, applyCharacterInterview, DOMAIN, SOURCE_LOW, SOURCE_PREMIUM };

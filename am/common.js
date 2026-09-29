@@ -55,6 +55,27 @@ function slugify(name) {
   return String(name || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 }
 
+// Fail-closed guard for task generation. Agent Manager's review looks up EVERY task's domain in
+// the active project's task-domains.json and blocks the task with "Unknown task domain" if it is
+// missing, and plugin sources are registered in every process regardless of which project is
+// active (or borrowed from by the idle pool). So these sources only emit tasks while the active
+// project's domains file actually defines `character_content`; anywhere else they stay silent
+// instead of filing tasks that can only block. Cached briefly: next() is polled constantly.
+let domainCache = { at: 0, ok: false };
+function domainConfigured(domain = 'character_content', ttlMs = 30000) {
+  const now = Date.now();
+  if (now - domainCache.at < ttlMs) return domainCache.ok;
+  let ok = false;
+  try {
+    const { getConfig } = require('agent-manager/src/config.js');
+    const doms = readJson(getConfig().domainsPath);
+    ok = !!(doms && typeof doms === 'object' && doms[domain]);
+  } catch { ok = false; }
+  domainCache = { at: now, ok };
+  return ok;
+}
+function resetDomainCache() { domainCache = { at: 0, ok: false }; }
+
 // The mechanical replacement for the LLM majority vote (registration field
 // `deterministicReviewValidate`, see agent-manager review-task.js). The output is a draft a
 // human edits before saving, so review only has to confirm it is well-formed and usable.
@@ -78,4 +99,5 @@ module.exports = {
   ROOT, JOBS_DIR, DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR,
   PRIORITY_LOW, PRIORITY_PREMIUM, SECTIONS,
   readJson, writeJsonAtomic, parseJsonObject, filterDrafts, slugify, validateDraft,
+  domainConfigured, resetDomainCache,
 };

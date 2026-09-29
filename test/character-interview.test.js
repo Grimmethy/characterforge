@@ -110,3 +110,33 @@ test('prompts name the questions, known answers and required output format', () 
   assert.match(planPrompt(task), /PLAN/);
   assert.match(implementPrompt({ promptContext: { kind: 'keywords', name: 'B', known: {} } }, ''), /comma-separated tag list/);
 });
+
+test('domainConfigured is fail-closed: true only when the active project defines character_content', () => {
+  const common = require('../am/common.js');
+  const domainsFile = path.join(jobsDir, 'task-domains.json');
+  process.env.AGENT_MANAGER_REPO_ROOT = jobsDir;
+  process.env.AGENT_MANAGER_DOMAINS_PATH = domainsFile;
+
+  common.resetDomainCache();
+  assert.strictEqual(common.domainConfigured('character_content', 0), false, 'no domains file at all');
+  fs.writeFileSync(domainsFile, JSON.stringify({ default: {}, wiki_content: {} }));
+  assert.strictEqual(common.domainConfigured('character_content', 0), false, 'domain missing');
+  fs.writeFileSync(domainsFile, JSON.stringify({ default: {}, character_content: { workDirKind: 'repoRoot' } }));
+  assert.strictEqual(common.domainConfigured('character_content', 0), true, 'domain defined');
+  fs.writeFileSync(domainsFile, '{ not json');
+  assert.strictEqual(common.domainConfigured('character_content', 0), false, 'unreadable file');
+});
+
+test('registered next() emits nothing while the domain is not configured', () => {
+  const common = require('../am/common.js');
+  process.env.AGENT_MANAGER_DOMAINS_PATH = path.join(jobsDir, 'missing-domains.json');
+  common.resetDomainCache();
+  request('20260103-000001-gggggg', sectionReq);
+  registry.clearRegistry();
+  ci.register({ taskIdExistsInQueue: none });
+  assert.strictEqual(registry.getRegisteredSource('character_interview').next(), null);
+  fs.writeFileSync(path.join(jobsDir, 'ok-domains.json'), JSON.stringify({ character_content: {} }));
+  process.env.AGENT_MANAGER_DOMAINS_PATH = path.join(jobsDir, 'ok-domains.json');
+  common.resetDomainCache();
+  assert.ok(registry.getRegisteredSource('character_interview').next(), 'emits once the domain exists');
+});

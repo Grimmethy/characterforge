@@ -14,6 +14,8 @@
 //                                Second Brain (Characters/*.md); output is a proposal in
 //                                drafts/ that a human accepts or dismisses
 // Review is deterministic for all three (deterministicReviewValidate); no majority vote.
+// Each source also stays silent unless the ACTIVE project's task-domains.json defines
+// `character_content` (am/common.js domainConfigured), so it can never file tasks that only block.
 //
 // The `agent-manager` dependency is a file: link (package.json) and MUST resolve, via
 // realpath, to the checkout core itself runs from -- `ls -la node_modules/agent-manager`
@@ -25,22 +27,25 @@ const { taskIdExistsInQueue } = require('agent-manager/src/task-sources.js');
 const interview = require('./am/character-interview.js');
 const autofill = require('./am/character-autofill.js');
 
-interview.register({ taskIdExistsInQueue });
-autofill.register({ taskIdExistsInQueue });
-
 // character_content is a non-git domain (a result/draft file, not a branch diff), so
 // apply-task.js must dispatch it before the git flow: the generic domain-apply seam
-// (agent-manager src/domain-apply-route.js, added by the feat/domain-apply-route PR). If the
-// running core predates it the sources still register and file tasks, but nothing can apply
-// them; warn loudly rather than fail plugin load (a load failure would take the whole
-// plugin list down with it).
+// (agent-manager src/domain-apply-route.js, PR #503). FAIL CLOSED: if the running core predates
+// it, register NOTHING (warn and stop) rather than register sources whose tasks would draft,
+// review and then fail at apply. That makes this plugin safe to enable before the core has been
+// updated; it starts working on the next process load after the core picks up the seam.
+let registerDomainApply;
 try {
-  const { registerDomainApply } = require('agent-manager/src/domain-apply-route.js');
+  ({ registerDomainApply } = require('agent-manager/src/domain-apply-route.js'));
+} catch (e) {
+  console.warn(`[characterforge] not registering: agent-manager lacks src/domain-apply-route.js (${e.code || e.message}); update the core checkout`);
+}
+
+if (registerDomainApply) {
   registerDomainApply(interview.DOMAIN, ({ task }) => {
     if (task.source === interview.SOURCE_LOW || task.source === interview.SOURCE_PREMIUM) return interview.applyCharacterInterview({ task });
     if (task.source === autofill.SOURCE) return autofill.applyCharacterAutofill({ task });
     throw new Error(`${interview.DOMAIN} task ${task.id}: unknown source "${task.source}" -- no apply handler registered for it`);
   });
-} catch (e) {
-  console.warn(`[characterforge] domain apply not registered (${e.code || e.message}); character_content tasks cannot be applied until agent-manager includes src/domain-apply-route.js`);
+  interview.register({ taskIdExistsInQueue });
+  autofill.register({ taskIdExistsInQueue });
 }

@@ -91,39 +91,39 @@ interview the user conversationally, and save with `POST /api/characters` (or
 `GET /api/characters`, `GET /api/questions`). If it wants model-drafted answers it files the
 same jobs as the UI (add `"priority": "premium"` to jump the queue). See `Docs/CHAT_USAGE.md`.
 
-## Core dependency
+## Core dependency and fail-closed behavior
 
-Needs agent-manager's **`src/domain-apply-route.js`** (`registerDomainApply`), added by the
-`feat/domain-apply-route` PR: a generic, reusable version of the `wiki_content` seam so a
-plugin's non-git domain is applied before the git-branch-diff flow. `register.js` requires it
-inside a try/catch; on an older core the sources still register and file tasks but cannot
-apply them, and it warns at load. Review needed **no** core change.
+Needs agent-manager's **`src/domain-apply-route.js`** (`registerDomainApply`, PR #503, merged): a
+generic, reusable version of the `wiki_content` seam so a plugin's non-git domain is applied
+before the git-branch-diff flow. Two guards make the plugin safe to enable at any time:
 
-## Wiring checklist (none of it applied to live config)
+- `register.js` **registers nothing** if the running core lacks that module (it warns once per
+  process load), instead of registering sources whose tasks would draft, review and then fail at apply.
+- Each source's `next()` emits tasks **only while the active project's `task-domains.json` defines
+  `character_content`** (`am/common.js` `domainConfigured`, cached 30s). Agent Manager's review
+  looks up every task's domain and blocks it with "Unknown task domain" otherwise, and plugin
+  sources are registered in every process regardless of the active project or idle-pool borrowing.
 
-1. Merge the core PR (`feat/domain-apply-route` in the agent-manager repo).
-2. `plugins.json` entry:
-   ```json
-   { "name": "characterforge",
-     "registerPath": "<repos>/characterforge/register.js",
-     "enabled": true,
-     "description": "Character authoring tool; character_interview/_premium and character_autofill task sources.",
-     "tab": { "key": "characterforge", "label": "🧙 CharacterForge", "kind": "script",
-              "script": "ui/characterforge-tab.js" },
-     "url": "http://localhost:7433",
-     "process": { "command": "<repos>/characterforge/.venv/bin/python",
-                  "args": ["server/app.py"], "cwd": "<repos>/characterforge",
-                  "healthPath": "/api/health" } }
-   ```
-3. Add `<repos>/characterforge/register.js` to `AGENT_MANAGER_REGISTER_PATH`.
-4. Register `characterforge-pipeline/` (`task-domains.json` with `character_content`, empty
-   `queue/`) as an AM project, like `wikiforge-pipeline`.
-5. Add the three sources to the dashboard's `SOURCE_DESCRIPTIONS` / `_SOURCE_TO_DOMAIN_KEY`
-   display catalog (a documented exception in PLUGIN_API.md).
+## Wiring (applied 2026-09-29)
+
+Live config is gitignored per-deployment state, applied directly (not via `POST /api/plugins/add`,
+which restarts the pipeline and cannot set `url`/`process`); plugins load per process, so no restart:
+
+1. `agent-manager/task-domains.json`: added `"character_content": {workDirKind: repoRoot, successCheck: git-branch-diff}`
+   (the same additive edit `wiki_content` has). No separate project is needed: like the wiki
+   sources, tasks run in the active project's queue.
+2. `agent-manager/plugins.json`: added the `characterforge` entry (`registerPath` = this repo's
+   `register.js`, tab `characterforge`, `url` :7433, lazy-started `process`, healthPath `/api/health`).
+3. Core PRs: #503 (domain-apply seam) merged; #504 (Job List descriptions) open.
+4. **The live agent-manager checkout must reach a commit containing #503.** The dashboard
+   fast-forwards it (`_sync_live_checkout`) only when a branch is merged through the dashboard, so
+   merge #504 with the dashboard button (a `gh pr merge` does not sync it). Until then the plugin
+   stays inert (see above).
 
 ## Open questions
 
-- Which AM project is "active" when a request arrives? Sources are generated for the active
-  project (idle-pool borrowing exists); confirm these are eligible regardless.
+- Tasks run in whichever project's queue is active. Only projects whose `task-domains.json`
+  defines `character_content` get them (today: agent-manager). Add the domain to another project
+  only if CharacterForge work should run while it is active.
 - The review branch labels every deterministic approval `deterministic-brain-dump-sort` in
   `reviewProvider`/history (cosmetic, in core `review-task.js`).

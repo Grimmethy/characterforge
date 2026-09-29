@@ -17,7 +17,8 @@ Env: `CHARACTERFORGE_PORT` (7433), `CHARACTERFORGE_DIR` (characters dir),
 Your characters go in `characters/` (git-ignored). Shipped examples are in `samples/`.
 **CharacterForge is the canonical character store**: `Import existing` folds in PromptForge's
 YAML presets and the Second Brain's character notes (idempotent, never modifies them), and
-PromptForge then reads this directory.
+PromptForge then reads this directory. New vault notes are imported automatically by a systemd
+user path unit: `./deploy/install-vault-trigger.sh` (`--uninstall` to remove).
 
 Tests: `node --test test/*.test.js` and `python3 -m unittest discover -s test -p 'test_*.py'`.
 

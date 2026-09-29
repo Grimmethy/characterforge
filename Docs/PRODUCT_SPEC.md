@@ -75,6 +75,7 @@ See `Docs/AM_INTEGRATION.md`.
 4. **Wiring not applied:** the core `domain-apply-route` PR (needed to apply any task), the
    `plugins.json` entry, `AGENT_MANAGER_REGISTER_PATH`, registering `characterforge-pipeline/`
    as a project, and a GitHub remote. See AM_INTEGRATION.md.
-5. **New vault notes are not scanned live.** Brain-dump entries only reach CharacterForge once
-   sorted into `Characters/` AND imported; consider a periodic import if that matters.
+5. ~~New vault notes~~ **Done:** a systemd user path unit + 30-minute timer imports them
+   automatically (`deploy/install-vault-trigger.sh`; see AM_INTEGRATION.md). Notes an entry is
+   *appended* to are not re-imported (imports never overwrite).
 6. More sample characters (only sample character, Bard Goat, Pippin so far).

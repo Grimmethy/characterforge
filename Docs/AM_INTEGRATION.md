@@ -64,6 +64,25 @@ maybe a sentence of prose, but none of the questionnaire).
 - A step that produces nothing is recorded as an error and the chain moves on. A task rejected
   by review sits in AM's blocked bucket, which stalls that one character until you act.
 
+## New vault notes: automatic import
+
+A brain-dump-sorted character note lands in `SecondBrain/Characters/`; a systemd **user** path
+unit (`deploy/install-vault-trigger.sh`) runs the idempotent import when that directory
+changes, so the character appears in CharacterForge (flagged `autofill`, hook + keywords taken
+from the note) without anyone pressing a button, and auto mode then fills its blanks.
+
+- Event-driven and deliberately **independent of Agent Manager and the CharacterForge app**: an
+  AM task source's `next()` only runs when a worker is idle (the pipeline is never idle), and
+  the app is lazy-started. The import is deterministic (no model, no GPU).
+- 5s debounce (`ExecStartPre`), plus a **safety-net timer** (boot + every 30 min), because
+  systemd does not re-fire a service that is already running, so a note written mid-import would
+  otherwise wait for the next change.
+- Install / remove: `./deploy/install-vault-trigger.sh` / `--uninstall` (options `--vault`,
+  `--characters-dir`, `--name` exist so it can be tested against a scratch directory). Logs:
+  `journalctl --user -u characterforge-vault-import.service`.
+- An existing note that gets a new entry appended is NOT re-imported (its slug exists and
+  imports never overwrite), but auto mode reads the linked note live when it seeds a draft.
+
 ## Chat
 
 There is deliberately **no separate chat mode**. Agent Manager's chat has real Read/Grep/Bash

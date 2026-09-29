@@ -87,22 +87,21 @@ def status(jid):
     return None
 
 
-def pending_count():
+def _names(directory):
+    """*.json file names in a directory; a directory that does not exist yet (results/ is only
+    created by the first applied result) is simply empty, not an error."""
     try:
-        reqs = {f[:-5] for f in os.listdir(REQ_DIR) if f.endswith(".json")}
-        done = {f[:-5] for f in os.listdir(RES_DIR) if f.endswith(".json")}
-    except OSError:
-        return 0
-    return len(reqs - done)
+        return {f for f in os.listdir(directory) if f.endswith(".json")}
+    except FileNotFoundError:
+        return set()
+
+
+def pending_count():
+    return len(_names(REQ_DIR) - _names(RES_DIR))
 
 
 def oldest_pending_seconds():
     """Age of the oldest request with no result yet (0 if none), so the UI can flag a queue
     that Agent Manager is not draining."""
-    try:
-        reqs = [f for f in os.listdir(REQ_DIR) if f.endswith(".json")]
-        done = {f for f in os.listdir(RES_DIR) if f.endswith(".json")}
-    except OSError:
-        return 0
-    ages = [time.time() - os.path.getmtime(os.path.join(REQ_DIR, f)) for f in reqs if f not in done]
+    ages = [time.time() - os.path.getmtime(os.path.join(REQ_DIR, f)) for f in _names(REQ_DIR) - _names(RES_DIR)]
     return int(max(ages)) if ages else 0

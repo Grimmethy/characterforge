@@ -41,24 +41,28 @@ Latency is queue latency (minutes); "Draft all" therefore files every section at
 
 ## Auto mode (`character_autofill`)
 
-Scans `$SECOND_BRAIN_DIR/Characters/*.md` (default `<repos>/SecondBrain`)
-for character sketches: a note with a `## Keywords` heading or the words "Character concept",
-under 6000 chars (bigger notes are documents, not sketches). That covers both PromptForge
-keyword sheets and brain-dump-derived concepts like Pippin.
+Fills the **blanks** of characters that already exist in CharacterForge, typically ones just
+imported from a Second Brain note or a PromptForge preset (they arrive with a keyword block and
+maybe a sentence of prose, but none of the questionnaire).
 
-- One narrow task per step, **chained**: `identity → appearance → … → production → keywords →
-  backstory`. Step N is only offered once N-1 was applied, and sees every earlier answer plus
-  the author's own note (told never to contradict it). One character at a time per step; other
-  characters proceed in parallel.
-- The D&D and living-character sections are optional and are never auto-drafted.
-- Output is a **proposal**: `drafts/<slug>.json` (git-ignored). It never writes to the vault
-  or into `characters/`. The UI lists ready drafts under "Auto-drafts to review"; opening one
-  loads it in the editor, **Save** creates the real character and accepts the draft,
-  **Dismiss** retires it. `ready`/`accepted`/`dismissed` are terminal, so it is never re-drafted.
-- Skipped when a character with that slug already exists in `characters/` or `samples/`.
-- A step that produces nothing is recorded as an error and the chain moves on (a draft with a
-  gap beats a stuck chain). A task rejected by review sits in AM's blocked bucket, which
-  stalls that one character until you act.
+- **Opt-in per character:** only characters with `autofill: true`. The importer sets it; a
+  hand-authored character has a checkbox ("Let auto mode fill this character's blank
+  sections"). So it never fills sections a person left empty on purpose.
+- **What counts as blank:** a section with *no* answered question, an empty `## Keywords`, an
+  empty `## Backstory`. Recomputed before every step, so hand edits between steps are respected.
+- One narrow task per step, **chained**: each blank section in order, then keywords, then
+  backstory. Each step sees every earlier answer (existing and drafted) plus the author's own
+  words (the linked vault note if any, else hook + keywords), told never to contradict them.
+  Other characters proceed in parallel.
+- The D&D and living-character sections are optional and never auto-drafted.
+- Output is a **proposal**: `drafts/<slug>.json` (git-ignored) holding only the new fills. It
+  never writes into `characters/` or the vault. The UI lists ready drafts under "Auto-drafts to
+  review"; opening one overlays the fills on the existing character with the new fields
+  highlighted, **Save** applies them and accepts the draft, **Dismiss** retires it.
+  `ready`/`accepted`/`dismissed` are terminal, so it is never re-drafted. A chain that drafted
+  nothing is dismissed rather than shown as "ready".
+- A step that produces nothing is recorded as an error and the chain moves on. A task rejected
+  by review sits in AM's blocked bucket, which stalls that one character until you act.
 
 ## Chat
 

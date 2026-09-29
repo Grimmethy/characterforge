@@ -1,19 +1,22 @@
 'use strict';
 
-// character_autofill: AUTO mode. Finds characters that were started elsewhere (a Second
-// Brain `Characters/*.md` note, whether it began as a brain dump or was hand-written) and
-// fills in the blanks of the full CharacterForge question set, one narrow task per step:
+// character_autofill: AUTO mode. Fills in the BLANKS of characters that already exist in
+// CharacterForge (typically ones imported from a Second Brain note or a PromptForge preset,
+// which arrive with a keyword block and maybe a sentence of prose but none of the design
+// questionnaire), one narrow task per step:
 //
-//   identity -> appearance -> ... -> production -> keywords -> backstory
+//   each blank section -> keywords (if empty) -> backstory (if empty)
 //
-// Each step is its own task and sees every earlier answer, so later sections stay
-// consistent with earlier ones (narrow turns, never one giant call). Steps are chained: step
-// N is only offered once step N-1 has been applied. Optional sections (D&D, living-character
-// hooks) are never auto-drafted.
+// Only characters flagged `autofill: true` are touched (import sets it; a hand-authored
+// character opts in with a checkbox), so this never fills sections a person deliberately left
+// empty. A section is "blank" when NONE of its questions has an answer. Each step is its own
+// task and sees every earlier answer, existing and drafted (narrow turns, never one giant
+// call); steps are chained: step N is only offered once N-1 has been applied. Optional
+// sections (D&D, living-character hooks) are never auto-drafted.
 //
-// The output is a PROPOSAL, never canon: it accumulates in drafts/<slug>.json (git-ignored)
-// and a human accepts or dismisses it in the CharacterForge UI. This source never writes to
-// the vault or into characters/ (brain-dump-derived work stays human-gated).
+// The output is a PROPOSAL, never canon: drafts/<slug>.json (git-ignored) holds only the new
+// fills, and a human accepts or dismisses it in the CharacterForge UI. This source never
+// writes into characters/ or the vault.
 //
 // Low priority, like every CharacterForge source; deterministic review (no majority vote).
 
@@ -22,46 +25,72 @@ const path = require('path');
 const { registerTaskSource } = require('agent-manager/src/task-source-registry.js');
 const { planPrompt, implementPrompt } = require('./prompts.js');
 const {
-  DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR, SECOND_BRAIN_DIR, PRIORITY_LOW, SECTIONS,
-  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, slugify, validateDraft,
+  DRAFTS_DIR, CHARACTERS_DIR, PRIORITY_LOW, SECTIONS,
+  readJson, writeJsonAtomic, parseJsonObject, filterDrafts, validateDraft,
 } = require('./common.js');
 
 const DOMAIN = 'character_content';
 const SOURCE = 'character_autofill';
 
-// Notes larger than this are documents (design notes, research), not a character sketch.
-const MAX_NOTE_CHARS = 6000;
+// Notes larger than this are documents, not a character sketch (seed text cap).
+const MAX_SEED_CHARS = 6000;
 
-const STEPS = [...SECTIONS.filter((s) => !s.optional).map((s) => s.id), 'keywords', 'backstory'];
+const SECTION_STEPS = SECTIONS.filter((s) => !s.optional).map((s) => s.id);
+const STEPS = [...SECTION_STEPS, 'keywords', 'backstory'];
 const sectionById = (id) => SECTIONS.find((s) => s.id === id);
 
-// A character note: has a `## Keywords` heading (the PromptForge sheet shape) or says
-// "Character concept" (the brain-dump sorter's label for one).
-function looksLikeCharacterNote(text) {
-  return /^#{1,6}\s*keywords?\s*$/im.test(text) || /character concept/i.test(text);
+function bodySection(body, title) {
+  const m = new RegExp(`^##\\s*${title}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'im').exec(body);
+  return m ? m[1].trim() : '';
+}
+
+// Parse a characters/<slug>.md written by server/core/store.py: JSON frontmatter (valid YAML)
+// between `---` fences, then `## Keywords` / `## Backstory`. Older YAML-frontmatter files
+// return null (skipped) rather than being mis-parsed.
+function readCharacter(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  if (!m) return null;
+  let meta;
+  try { meta = JSON.parse(m[1]); } catch { return null; }
+  if (!meta || typeof meta !== 'object') return null;
+  const slug = path.basename(file, '.md');
+  return {
+    slug, name: meta.name || slug.replace(/_/g, ' '), answers: meta.answers || {},
+    keywords: bodySection(m[2], 'Keywords'), backstory: bodySection(m[2], 'Backstory'),
+    autofill: !!meta.autofill, sourceNote: meta.source_note || null,
+  };
 }
 
 function listCandidates() {
-  const dir = path.join(SECOND_BRAIN_DIR, 'Characters');
   let files;
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort(); } catch { return []; }
-  const out = [];
-  for (const f of files) {
-    let text;
-    try { text = fs.readFileSync(path.join(dir, f), 'utf8'); } catch { continue; }
-    if (text.length > MAX_NOTE_CHARS || !looksLikeCharacterNote(text)) continue;
-    const slug = slugify(path.basename(f, '.md'));
-    if (!slug) continue;
-    const title = (/^#\s+(.+)$/m.exec(text) || [])[1];
-    out.push({ slug, name: (title || slug.replace(/_/g, ' ')).trim(), file: path.join(dir, f), text });
-  }
-  return out;
+  try { files = fs.readdirSync(CHARACTERS_DIR).filter((f) => f.endsWith('.md')).sort(); } catch { return []; }
+  return files.map((f) => readCharacter(path.join(CHARACTERS_DIR, f))).filter((c) => c && c.autofill);
 }
 
-// Already a CharacterForge character (user or sample), or already reviewed/dismissed.
-function isCovered(slug, draft) {
-  if (fs.existsSync(path.join(CHARACTERS_DIR, `${slug}.md`)) || fs.existsSync(path.join(SAMPLES_DIR, `${slug}.md`))) return true;
-  return !!draft && ['ready', 'accepted', 'dismissed'].includes(draft.status);
+const hasAnswer = (answers, id) => String((answers || {})[id] || '').trim() !== '';
+
+// Steps that still need drafting for this character: a section with no answers at all (in the
+// character or in the draft so far), or an empty keywords/backstory. Recomputed each call, so
+// hand edits between steps are respected.
+function neededSteps(c, draft) {
+  const answers = { ...c.answers, ...((draft && draft.answers) || {}) };
+  return STEPS.filter((step) => {
+    if (draft && (draft.done || []).includes(step)) return false;
+    if (step === 'keywords') return !c.keywords.trim() && !(draft && String(draft.keywords || '').trim());
+    if (step === 'backstory') return !c.backstory.trim() && !(draft && String(draft.backstory || '').trim());
+    return !sectionById(step).questions.some((q) => hasAnswer(answers, q.id));
+  });
+}
+
+// The author's own words are the best seed: the vault note if one is linked and readable,
+// otherwise the character's hook + keyword block.
+function seedFor(c) {
+  if (c.sourceNote) {
+    try { const t = fs.readFileSync(c.sourceNote, 'utf8'); if (t.length <= MAX_SEED_CHARS) return t; } catch { /* fall through */ }
+  }
+  return [c.name, c.answers.hook, c.keywords].filter((x) => x && String(x).trim()).join('\n');
 }
 
 function taskIdFor(slug, step) { return `character-autofill-${slug}-${step}`.toLowerCase(); }
@@ -69,9 +98,8 @@ function taskIdFor(slug, step) { return `character-autofill-${slug}-${step}`.toL
 function nextCharacterAutofillTask({ taskIdExistsInQueue }) {
   for (const c of listCandidates()) {
     const draft = readJson(path.join(DRAFTS_DIR, `${c.slug}.json`));
-    if (isCovered(c.slug, draft)) continue;
-    const done = (draft && draft.done) || [];
-    const step = STEPS.find((s) => !done.includes(s));
+    if (draft && ['ready', 'accepted', 'dismissed'].includes(draft.status)) continue;
+    const step = neededSteps(c, draft)[0];
     if (!step) continue;
     const id = taskIdFor(c.slug, step);
     if (taskIdExistsInQueue(id)) continue; // this character's next step is already in flight
@@ -84,12 +112,12 @@ function nextCharacterAutofillTask({ taskIdExistsInQueue }) {
       promptContext: {
         requestId: c.slug, autofill: true, slug: c.slug, step,
         kind: sec ? 'section' : step,
-        seed: c.text, seedLabel: 'Existing canon note (author-written; never contradict it)',
-        name: (draft && draft.name) || c.name,
+        seed: seedFor(c), seedLabel: 'Existing canon (author-written; never contradict it)',
+        name: c.name,
         section: sec ? sec.id : '', sectionTitle: sec ? sec.title : '',
         questions: sec ? sec.questions : [],
-        known: (draft && draft.answers) || {},
-        sourceNote: c.file,
+        known: { ...c.answers, ...((draft && draft.answers) || {}) },
+        sourceNote: c.sourceNote || '',
       },
     };
   }
@@ -117,7 +145,12 @@ function applyCharacterAutofill({ task }) {
   } else note = `empty ${ctx.kind} reply`;
   if (note) d.errors[ctx.step] = note;
   if (!d.done.includes(ctx.step)) d.done.push(ctx.step);
-  d.status = STEPS.every((s) => d.done.includes(s)) ? 'ready' : 'drafting';
+
+  const c = readCharacter(path.join(CHARACTERS_DIR, `${ctx.slug}.md`));
+  const remaining = c ? neededSteps(c, d) : [];
+  const drafted = Object.keys(d.answers).length || String(d.keywords).trim() || String(d.backstory).trim();
+  if (remaining.length) d.status = 'drafting';
+  else d.status = drafted ? 'ready' : 'dismissed'; // a chain that produced nothing has nothing to review
   d.updated = new Date().toISOString();
   writeJsonAtomic(file, d);
   if (note) return { skipped: true, reason: `${ctx.slug}/${ctx.step}: ${note}` };
@@ -135,4 +168,4 @@ function register({ taskIdExistsInQueue }) {
   });
 }
 
-module.exports = { register, nextCharacterAutofillTask, applyCharacterAutofill, listCandidates, looksLikeCharacterNote, STEPS, DOMAIN, SOURCE };
+module.exports = { register, nextCharacterAutofillTask, applyCharacterAutofill, listCandidates, readCharacter, neededSteps, STEPS, DOMAIN, SOURCE };

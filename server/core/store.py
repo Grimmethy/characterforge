@@ -1,14 +1,20 @@
 """Character storage.
 
-A character is one Markdown note: YAML frontmatter holds the structured `answers`
-(keyed by question id), the body holds `## Keywords` (Danbooru-style, the block
-PromptForge's Second Brain reader prefers) and `## Backstory`. Keeping PromptForge's
-read path working unchanged is a hard constraint: `## Keywords` is always present.
+A character is one Markdown note. The frontmatter is a JSON object (valid YAML, so
+PromptForge's frontmatter stripper and yaml.safe_load both read it, and the Agent Manager
+source can parse it in Node with no YAML dependency): `name`, structured `answers` (keyed by
+question id), and the PromptForge render fields `weight`, `default_outfit` ([gender, genre,
+subgenre, key]) and `negative_add`; plus bookkeeping (`autofill`, `imported_from`,
+`source_note`). The body holds `## Keywords` (Danbooru-style, the block PromptForge reads)
+and `## Backstory`. `## Keywords` is always present.
+
+CharacterForge is the canonical character store; PromptForge reads this directory.
 
   characters/  user-authored, git-ignored
   samples/     shipped example characters, read-only from the API
 """
 
+import json
 import os
 import re
 
@@ -45,7 +51,11 @@ def _parse(slug, text, sample):
     meta, body = _split(text)
     return {"slug": slug, "sample": sample, "name": meta.get("name") or slug.replace("_", " "),
             "answers": meta.get("answers") or {}, "keywords": _section(body, "Keywords"),
-            "backstory": _section(body, "Backstory")}
+            "backstory": _section(body, "Backstory"),
+            "weight": meta.get("weight", 1.0), "default_outfit": meta.get("default_outfit"),
+            "negative_add": meta.get("negative_add") or "",
+            "autofill": bool(meta.get("autofill", False)),
+            "imported_from": meta.get("imported_from"), "source_note": meta.get("source_note")}
 
 
 def list_all():
@@ -59,7 +69,7 @@ def list_all():
                 with open(os.path.join(d, fn), encoding="utf-8") as fh:
                     c = _parse(slug, fh.read(), sample)
                 out.append({"slug": slug, "name": c["name"], "sample": sample,
-                            "hook": (c["answers"].get("hook") or "")})
+                            "hook": (c["answers"].get("hook") or ""), "autofill": c["autofill"]})
     return out
 
 
@@ -72,9 +82,22 @@ def get(slug):
     return None
 
 
+def _weight(v):
+    try:
+        return float(v) if v not in (None, "") else 1.0
+    except (TypeError, ValueError):
+        return 1.0
+
+
 def render(c):
-    front = yaml.safe_dump({"name": c["name"], "answers": c.get("answers") or {}},
-                           sort_keys=False, allow_unicode=True, width=100)
+    meta = {"name": c["name"], "answers": c.get("answers") or {},
+            "weight": _weight(c.get("weight")), "default_outfit": c.get("default_outfit") or None,
+            "negative_add": (c.get("negative_add") or "").strip(),
+            "autofill": bool(c.get("autofill", False))}
+    for k in ("imported_from", "source_note"):
+        if c.get(k):
+            meta[k] = c[k]
+    front = json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
     a = c.get("answers") or {}
     lead = a.get("hook") or ""
     return (f"---\n{front}---\n# {c['name']}\n\n{lead}\n\n"

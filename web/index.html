@@ -5,6 +5,7 @@
 <aside id="side">
   <h1>CharacterForge</h1>
   <button id="new" class="primary">+ New character</button>
+  <button id="import" class="small" title="Fold in PromptForge presets and Second Brain character notes (idempotent, never modifies them)">Import existing</button>
   <div id="list"></div>
   <h3 id="draftsHead" class="muted" hidden>Auto-drafts to review</h3>
   <div id="drafts"></div>
@@ -28,6 +29,12 @@
       <span class="muted">Runs as a low-priority Agent Manager task by default (minutes). Fills only blank answers; edit anything before saving.</span>
     </details>
     <div id="sections"></div>
+    <details class="section" id="pfbox"><summary>Image settings (PromptForge)</summary>
+      <div class="q"><label>Default outfit: gender, genre, subgenre, outfit (comma-separated, matches PromptForge's outfit tree)</label><input id="default_outfit" placeholder="female, cute, lolita, frilly dress"></div>
+      <div class="q"><label>Negative add (blocks unwanted traits leaking onto other characters in a shot)</label><textarea id="negative_add" rows="2"></textarea></div>
+      <div class="q"><label>Weight (1.0 = no emphasis)</label><input id="weight" type="number" step="0.05" value="1.0" style="max-width:120px"></div>
+      <div class="q"><label><input type="checkbox" id="autofill"> Let auto mode fill this character's blank sections (proposals you review; low priority)</label></div>
+    </details>
     <section class="sec"><h2>Keywords <button id="genKw" class="small">Draft from appearance</button></h2>
       <textarea id="keywords" rows="4" placeholder="Danbooru-style tags read by PromptForge"></textarea></section>
     <section class="sec"><h2>Backstory <button id="genBs" class="small">Draft from answers</button></h2>

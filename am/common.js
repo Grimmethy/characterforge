@@ -13,7 +13,6 @@ const JOBS_DIR = process.env.CHARACTERFORGE_JOBS_DIR || path.join(ROOT, 'jobs');
 const DRAFTS_DIR = process.env.CHARACTERFORGE_DRAFTS_DIR || path.join(ROOT, 'drafts');
 const CHARACTERS_DIR = process.env.CHARACTERFORGE_DIR || path.join(ROOT, 'characters');
 const SAMPLES_DIR = path.join(ROOT, 'samples');
-const SECOND_BRAIN_DIR = process.env.SECOND_BRAIN_DIR || '<repos>/SecondBrain';
 
 // Low tier: below every bulk source on the ladder (wiki_* 90, hygiene 66-81); adhoc is 10
 // and "always wins". CharacterForge is background work by default; a single request can be
@@ -76,7 +75,7 @@ function validateDraft(task) {
 }
 
 module.exports = {
-  ROOT, JOBS_DIR, DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR, SECOND_BRAIN_DIR,
+  ROOT, JOBS_DIR, DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR,
   PRIORITY_LOW, PRIORITY_PREMIUM, SECTIONS,
   readJson, writeJsonAtomic, parseJsonObject, filterDrafts, slugify, validateDraft,
 };

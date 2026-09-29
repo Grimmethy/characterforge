@@ -7,27 +7,30 @@ const os = require('os');
 const path = require('path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-autofill-'));
-process.env.SECOND_BRAIN_DIR = path.join(tmp, 'sb');
 process.env.CHARACTERFORGE_DRAFTS_DIR = path.join(tmp, 'drafts');
 process.env.CHARACTERFORGE_DIR = path.join(tmp, 'characters');
-fs.mkdirSync(path.join(tmp, 'sb', 'Characters'), { recursive: true });
 fs.mkdirSync(process.env.CHARACTERFORGE_DIR, { recursive: true });
 
 const registry = require('agent-manager/src/task-source-registry.js');
 const af = require('../am/character-autofill.js');
 const none = () => false;
-const note = (name, body) => fs.writeFileSync(path.join(tmp, 'sb', 'Characters', name), body);
 
-note('Borin_Stonebeard.md', '# Borin Stonebeard\n\nA grumpy dwarf lighthouse keeper.\n\n## Keywords\n\n1boy, dwarf, braided beard\n');
-note('Pippin.md', '# Pippin\n\n- **2026-08-25** Character concept. Gnome wizard, too cute to kill.\n');
-note('brain-dump-sort.md', '# brain-dump-sort\n\n- 2026-09-05 a task note about sorting\n');           // not a character
-note('Huge_Design_Doc.md', '# Doc\n\n## Keywords\n\n' + 'x'.repeat(7000));                           // too big: a document, not a sketch
+// Same shape server/core/store.py writes: JSON frontmatter + ## Keywords / ## Backstory.
+function writeChar(slug, meta, { keywords = '', backstory = '' } = {}) {
+  fs.writeFileSync(path.join(process.env.CHARACTERFORGE_DIR, `${slug}.md`),
+    `---\n${JSON.stringify(meta, null, 2)}\n---\n# ${meta.name}\n\n## Keywords\n\n${keywords}\n\n## Backstory\n\n${backstory}\n`);
+}
+const draftFile = (slug) => path.join(process.env.CHARACTERFORGE_DRAFTS_DIR, `${slug}.json`);
 
-const ids = () => af.listCandidates().map((c) => c.slug);
+writeChar('Borin', { name: 'Borin', answers: { name: 'Borin', hook: 'grumpy dwarf keeper' }, autofill: true }, { keywords: '1boy, dwarf' });
+writeChar('Handmade', { name: 'Handmade', answers: { name: 'Handmade' }, autofill: false });   // not opted in
+fs.writeFileSync(path.join(process.env.CHARACTERFORGE_DIR, 'Legacy.md'), '---\nname: Old yaml\nautofill: true\n---\n# x\n'); // old YAML frontmatter
 
-test('scanner picks character notes only (keywords heading or "Character concept"), not docs', () => {
-  assert.deepStrictEqual(ids(), ['Borin_Stonebeard', 'Pippin']);
-  assert.strictEqual(af.looksLikeCharacterNote('random prose'), false);
+test('only characters that opted in (autofill: true) with parseable frontmatter are candidates', () => {
+  assert.deepStrictEqual(af.listCandidates().map((c) => c.slug), ['Borin']);
+  const c = af.readCharacter(path.join(process.env.CHARACTERFORGE_DIR, 'Borin.md'));
+  assert.strictEqual(c.keywords, '1boy, dwarf');
+  assert.strictEqual(c.answers.hook, 'grumpy dwarf keeper');
 });
 
 test('registers LOW priority with deterministic review and no majority vote', () => {
@@ -39,57 +42,71 @@ test('registers LOW priority with deterministic review and no majority vote', ()
   assert.strictEqual(s.noAutoRetry, true);
 });
 
-test('chain: identity first, one step per character at a time, skips in-flight, advances on apply', () => {
+test('a section counts as blank only when NONE of its questions is answered', () => {
+  const c = af.readCharacter(path.join(process.env.CHARACTERFORGE_DIR, 'Borin.md'));
+  const needed = af.neededSteps(c, null);
+  assert.ok(!needed.includes('identity'), 'identity has name+hook, so it is not blank');
+  assert.ok(!needed.includes('keywords'), 'keywords already present');
+  assert.ok(needed.includes('appearance') && needed.includes('backstory'));
+  assert.ok(!needed.includes('dnd') && !needed.includes('continuity')); // optional sections never auto-drafted
+});
+
+test('chain starts at the first BLANK step, seeds from the character, and advances on apply', () => {
   const t1 = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none });
-  assert.strictEqual(t1.id, 'character-autofill-borin_stonebeard-identity');
+  assert.strictEqual(t1.id, 'character-autofill-borin-appearance');
   assert.strictEqual(t1.domain, 'character_content');
   assert.strictEqual(t1.source, 'character_autofill');
   assert.strictEqual(t1.promptContext.kind, 'section');
-  assert.match(t1.promptContext.seed, /grumpy dwarf/);          // the author's note is the seed
-  assert.ok(t1.promptContext.questions.some((q) => q.id === 'silhouette'));
+  assert.match(t1.promptContext.seed, /grumpy dwarf keeper/);          // hook + keywords seed (no source note)
+  assert.deepStrictEqual(t1.promptContext.known, { name: 'Borin', hook: 'grumpy dwarf keeper' });
+  assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: (id) => id === t1.id }), null); // in flight
 
-  // Borin's identity is in flight -> the next candidate is offered instead
-  const t2 = af.nextCharacterAutofillTask({ taskIdExistsInQueue: (id) => id === t1.id });
-  assert.strictEqual(t2.id, 'character-autofill-pippin-identity');
-
-  // apply identity for Borin -> the chain moves to appearance, seeing the earlier answers
-  const out = af.applyCharacterAutofill({ task: { ...t1, implementResponse: '```json\n{"species":"Dwarf","role":"Keeper","bogus":"x"}\n```' } });
-  assert.match(out.doneMarker, /Borin_Stonebeard\/identity/);
-  const t3 = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none });
-  assert.strictEqual(t3.id, 'character-autofill-borin_stonebeard-appearance');
-  assert.deepStrictEqual(t3.promptContext.known, { species: 'Dwarf', role: 'Keeper' });
+  const out = af.applyCharacterAutofill({ task: { ...t1, implementResponse: '```json\n{"build":"Stocky","clothing":"Oilskins","bogus":"x"}\n```' } });
+  assert.match(out.doneMarker, /Borin\/appearance/);
+  const t2 = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none });
+  assert.strictEqual(t2.id, 'character-autofill-borin-personality');
+  assert.strictEqual(t2.promptContext.known.build, 'Stocky');           // sees earlier drafted answers
+  assert.strictEqual(JSON.parse(fs.readFileSync(draftFile('Borin'), 'utf8')).answers.bogus, undefined);
 });
 
-test('apply never overwrites an existing answer and records a failed step so the chain advances', () => {
-  const draftFile = path.join(process.env.CHARACTERFORGE_DRAFTS_DIR, 'Borin_Stonebeard.json');
-  const d = JSON.parse(fs.readFileSync(draftFile, 'utf8'));
-  d.answers.role = 'HUMAN EDIT'; fs.writeFileSync(draftFile, JSON.stringify(d));
-  const t = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }); // appearance
+test('apply never overwrites, and a failed step is recorded so the chain advances', () => {
+  const d = JSON.parse(fs.readFileSync(draftFile('Borin'), 'utf8'));
+  d.answers.build = 'HUMAN EDIT'; fs.writeFileSync(draftFile('Borin'), JSON.stringify(d));
+  const t = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }); // personality
   const bad = af.applyCharacterAutofill({ task: { ...t, implementResponse: 'I cannot help' } });
   assert.strictEqual(bad.skipped, true);
-  const after = JSON.parse(fs.readFileSync(draftFile, 'utf8'));
-  assert.ok(after.done.includes('appearance'));
-  assert.ok(after.errors.appearance);
-  assert.strictEqual(after.answers.role, 'HUMAN EDIT');
-  assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }).id, 'character-autofill-borin_stonebeard-personality');
+  const after = JSON.parse(fs.readFileSync(draftFile('Borin'), 'utf8'));
+  assert.ok(after.done.includes('personality') && after.errors.personality);
+  assert.strictEqual(after.answers.build, 'HUMAN EDIT');
+  assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }).id, 'character-autofill-borin-background');
 });
 
-test('finishing every step marks the draft ready; ready/dismissed/existing characters are never re-drafted', () => {
+test('finishing every needed step marks the draft ready; ready/dismissed drafts are never redone', () => {
   let guard = 0;
   for (;;) {
-    const t = af.nextCharacterAutofillTask({ taskIdExistsInQueue: (id) => id.includes('pippin') });
-    if (!t || t.id.includes('pippin') || guard++ > 30) break;
-    const resp = t.promptContext.kind === 'section' ? JSON.stringify(Object.fromEntries(t.promptContext.questions.map((q) => [q.id, 'a']))) : 'x, y, z, ' + 'w'.repeat(300);
+    const t = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none });
+    if (!t || guard++ > 30) break;
+    const resp = t.promptContext.kind === 'section'
+      ? JSON.stringify(Object.fromEntries(t.promptContext.questions.map((q) => [q.id, 'a'])))
+      : 'x, y, z, ' + 'w'.repeat(300);
     af.applyCharacterAutofill({ task: { ...t, implementResponse: resp } });
   }
-  const d = JSON.parse(fs.readFileSync(path.join(process.env.CHARACTERFORGE_DRAFTS_DIR, 'Borin_Stonebeard.json'), 'utf8'));
+  const d = JSON.parse(fs.readFileSync(draftFile('Borin'), 'utf8'));
   assert.strictEqual(d.status, 'ready');
-  assert.deepStrictEqual(d.done, af.STEPS);
-  assert.ok(d.keywords && d.backstory);
-  assert.ok(!af.STEPS.includes('dnd') && !af.STEPS.includes('continuity')); // optional sections never auto-drafted
+  assert.ok(d.backstory && !d.done.includes('identity') && !d.done.includes('keywords')); // never redrafted what existed
+  assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }), null);
+});
 
-  // ready is terminal for the scanner; Pippin is next; once she has a CF character she is covered too
-  assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }).id, 'character-autofill-pippin-identity');
-  fs.writeFileSync(path.join(process.env.CHARACTERFORGE_DIR, 'Pippin.md'), '# Pippin');
+test('a hand edit between steps is respected, and a chain that drafts nothing is dismissed, not "ready"', () => {
+  writeChar('Blank', { name: 'Blank', answers: { name: 'Blank' }, autofill: true }, { keywords: 'k', backstory: 'b'.repeat(10) });
+  // fill every non-identity section by hand except appearance -> only appearance is needed
+  const { SECTIONS } = require('../am/common.js');
+  const answers = { name: 'Blank' };
+  for (const s of SECTIONS.filter((x) => !x.optional && x.id !== 'appearance')) answers[s.questions[0].id] = 'hand';
+  writeChar('Blank', { name: 'Blank', answers, autofill: true }, { keywords: 'k', backstory: 'b' });
+  const t = af.nextCharacterAutofillTask({ taskIdExistsInQueue: none });
+  assert.strictEqual(t.id, 'character-autofill-blank-appearance');
+  af.applyCharacterAutofill({ task: { ...t, implementResponse: 'nope' } });   // produced nothing
+  assert.strictEqual(JSON.parse(fs.readFileSync(draftFile('Blank'), 'utf8')).status, 'dismissed');
   assert.strictEqual(af.nextCharacterAutofillTask({ taskIdExistsInQueue: none }), null);
 });

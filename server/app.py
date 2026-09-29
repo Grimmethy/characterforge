@@ -9,6 +9,8 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
     GET  /api/characters                samples + user characters
     GET  /api/characters/<slug>
     POST /api/characters                save (samples fork into characters/)
+    POST /api/import                    {sources?: [promptforge, secondbrain]} fold existing characters in
+                                        (idempotent, never modifies the sources)
     DELETE /api/characters/<slug>       user characters only
     POST /api/interview/section         {seed, section, answers} -> {job_id} | {job_id:null}
     POST /api/interview/text            {kind: keywords|backstory, name, answers} -> {job_id}
@@ -29,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
-from core import drafts, jobs, questions, store  # noqa: E402
+from core import drafts, importer, jobs, questions, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -77,6 +79,14 @@ def characters():
         return jsonify({"slug": store.save(request.get_json(silent=True) or {})})
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/import", methods=["POST"])
+def import_characters():
+    b = request.get_json(silent=True) or {}
+    sources = [x for x in (b.get("sources") or ["promptforge", "secondbrain"]) if x in ("promptforge", "secondbrain")]
+    report = importer.import_all(sources)
+    return jsonify({"created": sum(r["action"] == "created" for r in report), "report": report})
 
 
 @app.route("/api/characters/<slug>", methods=["GET", "DELETE"])

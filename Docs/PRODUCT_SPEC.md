@@ -12,10 +12,28 @@ the future Story plugin. Design origin: `SecondBrain/Characters/CharacterForge.m
   sample forks it into `characters/`).
 - **The local-model interview pass is in v1.**
 
+## Canonical character store (decision 2026-09-29)
+
+CharacterForge is an EARLIER step in the design process than PromptForge, so it is the single
+character store and PromptForge only reads it. The characters that already existed were folded in:
+
+- **PromptForge presets** (`data/characters/*.yaml`) -> keywords, `weight`, `default_outfit`,
+  `negative_add`.
+- **Second Brain** character sketches (`Characters/*.md`, incl. brain-dump concepts) -> hook +
+  keywords. Non-character notes are recognized and skipped.
+
+`Import existing` (UI) / `POST /api/import` is deterministic (no model), idempotent, and never
+modifies or deletes the sources; an existing slug is skipped. Imported characters get
+`autofill: true`. PromptForge reads `characters/` + `samples/` (its
+`server/core/cf_characters.py`, on the `feat/read-characters-from-characterforge` branch) and
+keeps its `/api/presets` shape; its old preset editor now points here.
+
 ## What it produces
 
-One Markdown note per character: YAML frontmatter with the structured `answers`
-(keyed by question id) + body with `## Keywords` (Danbooru tags, the block
+One Markdown note per character: JSON frontmatter (valid YAML; also parseable by the Node AM
+source with no YAML dependency) with the structured `answers` (keyed by question id), the
+PromptForge render fields (`weight`, `default_outfit`, `negative_add`) and bookkeeping
+(`autofill`, `imported_from`, `source_note`) + body with `## Keywords` (Danbooru tags, the block
 PromptForge's `secondbrain.py` reader prefers) and `## Backstory` (prose). The D&D 5e
 fields are an optional question section stored in the same `answers`.
 
@@ -47,9 +65,9 @@ See `Docs/AM_INTEGRATION.md`.
 
 ## Open items
 
-1. **PromptForge read path.** PromptForge reads `$SECOND_BRAIN_DIR/Characters/*.md`.
-   Characters now live here, so either PromptForge gains a second character dir
-   (`CHARACTERFORGE_DIR`), or CharacterForge gets an "export to vault" action. Undecided.
+1. ~~PromptForge read path~~ **Decided:** PromptForge reads CharacterForge's directory
+   (see above). Second Brain notes are imported once, not read live; a *new* vault character
+   note needs another `Import existing` run (idempotent) to reach CharacterForge.
 2. **Living-character schema.** `continuity` answers exist, but the append-only history
    log format is unspecified; reconcile with the character_generator_system idea before
    the Story plugin starts.
@@ -57,6 +75,6 @@ See `Docs/AM_INTEGRATION.md`.
 4. **Wiring not applied:** the core `domain-apply-route` PR (needed to apply any task), the
    `plugins.json` entry, `AGENT_MANAGER_REGISTER_PATH`, registering `characterforge-pipeline/`
    as a project, and a GitHub remote. See AM_INTEGRATION.md.
-5. **Auto mode scope** is `Characters/*.md` only; brain-dump entries not yet sorted into the
-   vault are not scanned.
+5. **New vault notes are not scanned live.** Brain-dump entries only reach CharacterForge once
+   sorted into `Characters/` AND imported; consider a periodic import if that matters.
 6. More sample characters (only sample character, Bard Goat, Pippin so far).

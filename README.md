@@ -15,9 +15,12 @@ Env: `CHARACTERFORGE_PORT` (7433), `CHARACTERFORGE_DIR` (characters dir),
 `CHARACTERFORGE_DRAFTS_DIR` (auto-mode proposals; default `drafts/`), `SECOND_BRAIN_DIR` (auto-mode source).
 
 Your characters go in `characters/` (git-ignored). Shipped examples are in `samples/`.
+**CharacterForge is the canonical character store**: `Import existing` folds in PromptForge's
+YAML presets and the Second Brain's character notes (idempotent, never modifies them), and
+PromptForge then reads this directory.
 
-Tests: `node --test test/*.test.js`.
+Tests: `node --test test/*.test.js` and `python3 -m unittest discover -s test -p 'test_*.py'`.
 
-Layout: `server/app.py` (Flask API), `server/core/{questions,store,jobs}.py`, `am/` (the AM task source), `register.js`,
+Layout: `server/app.py` (Flask API), `server/core/{questions,store,importer,jobs,drafts}.py`, `am/` (the AM task source), `register.js`,
 `web/` (vanilla JS, no build), `ui/characterforge-tab.js` (dashboard tab),
 `Docs/PRODUCT_SPEC.md` (decisions + open items).

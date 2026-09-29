@@ -1,0 +1,92 @@
+"""Interview jobs: file-based request/result exchange with Agent Manager.
+
+CharacterForge never calls a model itself. An interview draft is a REQUEST file the app
+writes to `jobs/requests/<id>.json`; the `character_interview` task source (am/) turns
+each unanswered request into an Agent Manager task, so the pipeline's workers, GPU
+arbitration and pinned context run the model call. When the task is applied, am/ writes
+`jobs/results/<id>.json`, which the UI polls.
+
+    request: {id, kind: section|keywords|backstory, seed, name, section, section_title,
+              questions: [{id, prompt}], known: {qid: answer}, created}
+    result : {id, status: done|error, drafts|text, error?, finished}
+"""
+
+import json
+import os
+import time
+import uuid
+
+from . import questions
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+JOBS_DIR = os.environ.get("CHARACTERFORGE_JOBS_DIR") or os.path.join(ROOT, "jobs")
+REQ_DIR = os.path.join(JOBS_DIR, "requests")
+RES_DIR = os.path.join(JOBS_DIR, "results")
+
+_KEYWORD_KEYS = ("name", "species", "age", "pronouns", "hook", "silhouette", "build",
+                 "clothing", "palette", "iconography", "species_traits")
+_MECHANICS_KEYS = {"dnd_class", "alignment", "abilities_scores", "proficiencies",
+                   "equipment", "spells", "combat_stats"}
+
+
+def _write(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def submit_section(seed, section_id, answers):
+    """Request drafts for a section's blank questions. Returns job id, or None if the
+    section has nothing left to draft."""
+    sec = questions.SECTION_BY_ID[section_id]
+    todo = [{"id": q[0], "prompt": q[1]} for q in sec["questions"]
+            if not str(answers.get(q[0], "")).strip()]
+    if not todo:
+        return None
+    return _submit({"kind": "section", "seed": seed, "section": section_id,
+                    "section_title": sec["title"], "questions": todo,
+                    "known": {k: v for k, v in answers.items() if str(v).strip()}})
+
+
+def submit_text(kind, name, answers):
+    keys = (_KEYWORD_KEYS if kind == "keywords"
+            else tuple(a for a in answers if a not in _MECHANICS_KEYS))
+    return _submit({"kind": kind, "name": name,
+                    "known": {k: answers[k] for k in keys if str(answers.get(k, "")).strip()}})
+
+
+def _submit(body):
+    jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    _write(os.path.join(REQ_DIR, jid + ".json"),
+           dict(body, id=jid, created=time.strftime("%Y-%m-%dT%H:%M:%S")))
+    return jid
+
+
+def status(jid):
+    if not jid.replace("-", "").isalnum():
+        return None
+    res = _read(os.path.join(RES_DIR, jid + ".json"))
+    if res:
+        return res
+    if os.path.isfile(os.path.join(REQ_DIR, jid + ".json")):
+        return {"id": jid, "status": "pending"}
+    return None
+
+
+def pending_count():
+    try:
+        reqs = {f[:-5] for f in os.listdir(REQ_DIR) if f.endswith(".json")}
+        done = {f[:-5] for f in os.listdir(RES_DIR) if f.endswith(".json")}
+    except OSError:
+        return 0
+    return len(reqs - done)

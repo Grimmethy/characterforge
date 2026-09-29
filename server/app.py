@@ -3,15 +3,19 @@
 Authoring layer upstream of PromptForge: a structured design questionnaire plus a
 local-model interview pass, producing a Characters/*.md canon note (with the
 `## Keywords` block PromptForge reads), a narrative backstory and an optional D&D 5e
-sheet. Local model via Ollama only. Binds 127.0.0.1; embedded as a dashboard iframe.
+sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embedded as a dashboard iframe.
 
     GET  /api/questions                 the question set
     GET  /api/characters                samples + user characters
     GET  /api/characters/<slug>
     POST /api/characters                save (samples fork into characters/)
     DELETE /api/characters/<slug>       user characters only
-    POST /api/interview/section         {seed, section, answers} -> {drafts}
-    POST /api/interview/text            {kind: keywords|backstory, name, answers} -> {text}
+    POST /api/interview/section         {seed, section, answers} -> {job_id} | {job_id:null}
+    POST /api/interview/text            {kind: keywords|backstory, name, answers} -> {job_id}
+    GET  /api/interview/job/<id>        -> {status: pending|done|error, drafts|text, error}
+
+Interview drafting is NOT done here: requests are filed for Agent Manager's
+`character_interview` task source (see core/jobs.py, am/), so the pipeline runs the model.
 """
 
 import os
@@ -21,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
-from core import interview, llm, questions, store  # noqa: E402
+from core import jobs, questions, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -52,7 +56,7 @@ def health():
 
 @app.route("/api/config")
 def config():
-    return jsonify({"model": llm.MODEL or None, "ollama": llm.probe(), "num_ctx": llm.NUM_CTX})
+    return jsonify({"pending_jobs": jobs.pending_count(), "jobs_dir": jobs.JOBS_DIR})
 
 
 @app.route("/api/questions")
@@ -78,10 +82,6 @@ def character(slug):
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 
-def _llm_error(e):
-    return jsonify({"error": f"{type(e).__name__}: {e}"}), 502
-
-
 @app.route("/api/interview/section", methods=["POST"])
 def interview_section():
     b = request.get_json(silent=True) or {}
@@ -89,11 +89,7 @@ def interview_section():
         return jsonify({"error": "unknown section"}), 400
     if not (b.get("seed") or "").strip():
         return jsonify({"error": "seed is required"}), 400
-    try:
-        return jsonify({"drafts": interview.draft_section(b["seed"], b["section"], b.get("answers") or {})})
-    except Exception as e:  # noqa: BLE001 - surfaced to the UI, not swallowed
-        app.logger.exception("interview section failed")
-        return _llm_error(e)
+    return jsonify({"job_id": jobs.submit_section(b["seed"], b["section"], b.get("answers") or {})})
 
 
 @app.route("/api/interview/text", methods=["POST"])
@@ -101,11 +97,13 @@ def interview_text():
     b = request.get_json(silent=True) or {}
     if b.get("kind") not in ("keywords", "backstory"):
         return jsonify({"error": "kind must be keywords or backstory"}), 400
-    try:
-        return jsonify({"text": interview.draft_text(b["kind"], b.get("name") or "", b.get("answers") or {})})
-    except Exception as e:  # noqa: BLE001
-        app.logger.exception("interview text failed")
-        return _llm_error(e)
+    return jsonify({"job_id": jobs.submit_text(b["kind"], b.get("name") or "", b.get("answers") or {})})
+
+
+@app.route("/api/interview/job/<jid>")
+def interview_job(jid):
+    st = jobs.status(jid)
+    return (jsonify(st), 200) if st else (jsonify({"error": "unknown job"}), 404)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,16 @@
   "name": "characterforge",
   "version": "0.1.0",
   "private": true,
-  "description": "Standalone local character authoring tool. A structured design questionnaire plus a local-model interview pass (seed idea in, drafted answers out, human edits before saving) producing a Characters/*.md canon note, a narrative backstory and an optional D&D 5e sheet. Embedded as a dashboard tab. NOT an agent-manager task-source plugin; register.js is a documented no-op so it can be listed in plugins.json. The app itself is Python (server/) + a static web UI (web/).",
+  "description": "Standalone local character authoring tool. A structured design questionnaire plus a local-model interview pass (seed idea in, drafted answers out, human edits before saving) producing a Characters/*.md canon note, a narrative backstory and an optional D&D 5e sheet. Embedded as a dashboard tab. ALSO an agent-manager task-source plugin: register.js registers the character_interview source so interview drafting runs through the pipeline. The app itself is Python (server/) + a static web UI (web/).",
   "license": "MIT",
   "main": "register.js",
-  "engines": { "node": ">=22.5.0" }
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "agent-manager": "file:../agent-manager"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
 }

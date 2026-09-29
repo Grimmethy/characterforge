@@ -10,6 +10,4 @@ if [ ! -d .venv ]; then
 fi
 
 export CHARACTERFORGE_PORT="${CHARACTERFORGE_PORT:-7433}"
-# OLLAMA_URL (default http://127.0.0.1:11434), CHARACTERFORGE_MODEL (falls back to
-# LOCAL_MODEL) and CHARACTERFORGE_NUM_CTX (default 49152, matches the pipeline pin) are read from the environment.
 exec ./.venv/bin/python server/app.py

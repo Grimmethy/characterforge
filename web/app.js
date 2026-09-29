@@ -22,7 +22,7 @@ async function refresh() {
   $('list').innerHTML = list.map((c) => `<div class="item ${cur && cur.slug === c.slug ? 'on' : ''}" data-s="${c.slug}">${c.name}${c.sample ? ' ·sample' : ''}<small>${c.hook || ''}</small></div>`).join('');
   document.querySelectorAll('.item').forEach((el) => el.onclick = () => open(el.dataset.s));
   const cfg = await api('/api/config');
-  $('status').textContent = `ollama ${cfg.ollama} · ${cfg.model || 'no model'}`;
+  $('status').textContent = `${cfg.pending_jobs} interview job(s) queued in Agent Manager`;
 }
 
 function fill(c) {
@@ -33,36 +33,52 @@ function fill(c) {
 }
 async function open(slug) { const c = await api('/api/characters/' + slug); cur = {slug: c.slug, sample: c.sample}; fill(c); refresh(); }
 
+// Interview drafts run as Agent Manager tasks (CharacterForge never calls a model): file a
+// job, then poll its result. Queue latency is minutes, not seconds, so the button shows
+// "queued" and the UI stays usable meanwhile.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function runJob(start) {
+  const {job_id} = await start();
+  if (!job_id) return null; // nothing left to draft
+  for (;;) {
+    const st = await api('/api/interview/job/' + job_id);
+    if (st.status === 'done') return st;
+    if (st.status === 'error') throw new Error(st.error || 'job failed');
+    await sleep(4000);
+  }
+}
+async function withBusy(btn, label, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { return await fn(); } catch (e) { alert('Draft failed: ' + e.message); } finally { btn.disabled = false; btn.textContent = old; }
+}
+
 async function draft(sectionId, btn) {
   const seed = $('seed').value.trim() || `${$('name').value} ${answers().hook || ''}`.trim();
   if (!seed) return alert('Add a seed idea or a name first.');
-  const old = btn.textContent; btn.disabled = true; btn.textContent = '…';
-  try {
-    const {drafts} = await api('/api/interview/section', {body: {seed, section: sectionId, answers: answers()}});
-    for (const [q, v] of Object.entries(drafts)) {
+  await withBusy(btn, 'queued…', async () => {
+    const st = await runJob(() => api('/api/interview/section', {body: {seed, section: sectionId, answers: answers()}}));
+    if (!st) return;
+    for (const [q, v] of Object.entries(st.drafts)) {
       const t = document.querySelector(`textarea[data-q="${q}"]`);
       if (t && !t.value.trim()) { t.value = v; t.parentElement.classList.add('drafted'); }
     }
-    if (drafts.name && !$('name').value) $('name').value = drafts.name;
-  } catch (e) { alert('Draft failed: ' + e.message); }
-  btn.disabled = false; btn.textContent = old;
+    if (st.drafts.name && !$('name').value) $('name').value = st.drafts.name;
+  });
 }
 
 async function gen(kind, btn) {
-  const old = btn.textContent; btn.disabled = true; btn.textContent = '…';
-  try {
-    const {text} = await api('/api/interview/text', {body: {kind, name: $('name').value, answers: answers()}});
-    $(kind).value = text;
-  } catch (e) { alert('Draft failed: ' + e.message); }
-  btn.disabled = false; btn.textContent = old;
+  await withBusy(btn, 'queued…', async () => {
+    const st = await runJob(() => api('/api/interview/text', {body: {kind, name: $('name').value, answers: answers()}}));
+    if (st) $(kind).value = st.text;
+  });
 }
 
 $('new').onclick = () => { cur = {slug: '', sample: false}; fill({answers: {}}); $('seed').value = ''; };
 $('draftAll').onclick = async () => {
+  // Independent queued tasks: file every section at once (each sees the seed + current
+  // answers), rather than serializing minutes of queue latency eleven times over.
   const b = $('draftAll'); b.disabled = true;
-  for (const s of QS.filter((s) => !s.optional)) {
-    const btn = document.querySelector(`button[data-sec="${s.id}"]`); await draft(s.id, btn);
-  }
+  await Promise.all(QS.filter((s) => !s.optional).map((s) => draft(s.id, document.querySelector(`button[data-sec="${s.id}"]`))));
   b.disabled = false;
 };
 $('genKw').onclick = (e) => gen('keywords', e.target);

@@ -6,3 +6,5 @@ __pycache__/
 # ship in samples/ instead.
 characters/*
 !characters/.gitkeep
+jobs/
+node_modules/

@@ -6,6 +6,13 @@
   <h1>CharacterForge</h1>
   <button id="new" class="primary">+ New character</button>
   <button id="import" class="small" title="Fold in PromptForge presets and Second Brain character notes (idempotent, never modifies them)">Import existing</button>
+  <input id="q" type="search" placeholder="Search name, hook, keywords…">
+  <div id="filters"></div>
+  <div class="row"><select id="sort"><option value="name">Sort: name</option><option value="updated">Sort: recently edited</option>
+    <option value="species">Sort: species</option><option value="faction">Sort: faction</option><option value="role">Sort: role</option></select>
+    <button id="order" class="small" title="Ascending / descending">↑</button></div>
+  <label class="muted"><input type="checkbox" id="showVariants" style="width:auto"> show generated variants</label>
+  <div id="count" class="muted"></div>
   <div id="list"></div>
   <h3 id="draftsHead" class="muted" hidden>Auto-drafts to review</h3>
   <div id="drafts"></div>
@@ -29,6 +36,23 @@
       <span class="muted">Runs as a low-priority Agent Manager task by default (minutes). Fills only blank answers; edit anything before saving.</span>
     </details>
     <div id="sections"></div>
+    <details class="section" id="classbox"><summary>Classification</summary>
+      <div class="grid2">
+        <div class="q"><label>Kind</label><select id="kind"><option value="character">Character</option><option value="archetype">Archetype (species-neutral role)</option></select></div>
+        <div class="q"><label>Status</label><select id="status_f"><option value="">-</option><option>draft</option><option>ready</option><option>retired</option></select></div>
+        <div class="q"><label>Species (blank = guessed from keywords)</label><input id="species" list="dl-species"></div>
+        <div class="q"><label>Faction</label><input id="faction" list="dl-faction"></div>
+        <div class="q"><label>Role</label><input id="role" list="dl-role"></div>
+        <div class="q"><label>Project</label><input id="project" list="dl-project"></div>
+      </div>
+      <div class="q"><label>Tags (comma-separated)</label><input id="tags" list="dl-tags"></div>
+      <datalist id="dl-species"></datalist><datalist id="dl-faction"></datalist><datalist id="dl-role"></datalist><datalist id="dl-project"></datalist><datalist id="dl-tags"></datalist>
+      <div id="archbox" hidden>
+        <div class="q"><label>Forms to generate (each becomes a ready-to-render character: form keywords + this archetype's keywords)</label><div id="formBoxes"></div></div>
+        <div class="q"><label>Condition ladder, worst-last, one rung per line: <code>id | name | keywords added | negatives added</code></label>
+          <textarea id="conditions" rows="6" placeholder="tired | Tired | dark circles, slumped shoulders | smiling"></textarea></div>
+      </div>
+    </details>
     <details class="section" id="pfbox"><summary>Image settings (PromptForge)</summary>
       <div class="q"><label>Default outfit: gender, genre, subgenre, outfit (comma-separated, matches PromptForge's outfit tree)</label><input id="default_outfit" placeholder="female, cute, lolita, frilly dress"></div>
       <div class="q"><label>Negative add (blocks unwanted traits leaking onto other characters in a shot)</label><textarea id="negative_add" rows="2"></textarea></div>

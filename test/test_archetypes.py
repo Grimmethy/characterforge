@@ -33,6 +33,9 @@ class Archetypes(unittest.TestCase):
         self.assertEqual(g["archetype"], "Peasant_A")
         self.assertIn("human", store.get("Peasant_A_human")["keywords"])
 
+    def test_variants_carry_the_ladder_for_promptforge(self):
+        self.assertEqual([c["id"] for c in store.get("Peasant_A_goat")["conditions"]], ["tired", "gaunt"])
+
     def test_resolve_applies_condition_in_order(self):
         r = archetypes.resolve("Peasant_A", "goat", "Tired")
         self.assertTrue(r["keywords"].endswith("sunburnt, dark circles"))

@@ -93,7 +93,9 @@ def sync(slug):
                         "default_outfit": r["default_outfit"], "negative_add": r["negative_add"], "kind": "variant",
                         "archetype": slug, "form": r["form"], "generated": True, "species": store.infer_species(r["keywords"]) or r["form"],
                         "faction": a.get("faction"), "role": a.get("role"), "project": a.get("project"),
-                        "tags": a.get("tags"), "status": a.get("status")})
+                        "tags": a.get("tags"), "status": a.get("status"),
+                        # PromptForge reads the ladder off the variant it renders, so each carries a copy
+                        "conditions": a.get("conditions")})
             keep.append(v)
     for c in store.list_all():
         if c["generated"] and c["archetype"] == slug and c["slug"] not in keep and not c["sample"]:

@@ -119,11 +119,13 @@ def _outfit(slug):
 
 def spec_for(slug, seed=None):
     cfg = config()
+    c = store.get(slug) or {}
     return {"characters": [{"source": "preset", "name": slug, "expression": cfg.get("expression", "flat"),
-                            "weight": 1, "outfit": _outfit(slug), "colors": {}}],
+                            "weight": 1, "outfit": _outfit(slug), "colors": {},
+                            "text": (c.get("neutral_text") or "").strip()}],
             "theme": "none", "style": cfg["style"], "setting": cfg["setting"], "model": cfg.get("model"),
             "seed": int(seed if seed is not None else cfg.get("seed", 1)), "cfg": cfg.get("cfg", 4.5),
-            "negative": cfg.get("negative", ""), "width": cfg.get("width", 896), "height": cfg.get("height", 1152),
+            "negative": ", ".join(x for x in (cfg.get("negative", ""), (c.get("neutral_negative") or "").strip()) if x), "width": cfg.get("width", 896), "height": cfg.get("height", 1152),
             "batch": 1}
 
 

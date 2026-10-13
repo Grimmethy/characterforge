@@ -117,6 +117,16 @@ class Images(unittest.TestCase):
         finally:
             store.delete("Img_Dressed")
 
+    def test_per_character_neutral_hints_reach_the_spec(self):
+        store.save({"name": "Img Hinted", "keywords": "goblin", "neutral_text": "heavy layered rags", "neutral_negative": "bare midriff"})
+        try:
+            spec = images.spec_for("Img_Hinted")
+            self.assertEqual(spec["characters"][0]["text"], "heavy layered rags")
+            self.assertTrue(spec["negative"].endswith(", bare midriff"))
+            self.assertEqual(images.spec_for("Img_Goat")["characters"][0]["text"], "")
+        finally:
+            store.delete("Img_Hinted")
+
     def test_archetypes_and_keywordless_characters_do_not_render(self):
         for slug in ("Img_Arch", "Img_Empty"):
             with self.assertRaises(ValueError):

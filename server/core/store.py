@@ -36,8 +36,10 @@ SAMPLE_DIR = os.path.join(ROOT, "samples")
 #   tags        free labels; status draft | ready | retired
 #   archetype/form  on a variant, where it came from; `forms` on an archetype, which forms to generate
 #   conditions  on an archetype, the ordered condition ladder [{id, name, keywords, negative}]
+#   neutral_text / neutral_negative  extra keywords / negatives used ONLY for this character's neutral
+#               reference image (e.g. to keep a scavenger's rags fully covering)
 META_KEYS = ("kind", "species", "faction", "role", "project", "tags", "status", "archetype", "form",
-             "forms", "conditions", "generated")
+             "forms", "conditions", "generated", "neutral_text", "neutral_negative")
 
 # Body words that identify a species when none is set explicitly (first match wins, so the
 # specific animals are checked before the generic human fallbacks below).

@@ -11,7 +11,11 @@
 function makeApi(fetchFn) {
   return async function api(path, opts = {}) {
     const init = { ...opts };
-    if (opts.body !== undefined) {
+    if (typeof Blob !== 'undefined' && opts.body instanceof Blob) {
+      // A file upload: send the bytes as they are, typed by the file (never JSON-encode a Blob).
+      init.method = opts.method || 'PUT';
+      init.headers = { 'Content-Type': opts.body.type || 'application/octet-stream', ...(opts.headers || {}) };
+    } else if (opts.body !== undefined) {
       init.method = opts.method || 'POST';
       init.headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
       init.body = JSON.stringify(opts.body);

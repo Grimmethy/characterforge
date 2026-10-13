@@ -11,6 +11,8 @@
   <div class="row"><select id="sort"><option value="name">Sort: name</option><option value="updated">Sort: recently edited</option>
     <option value="species">Sort: species</option><option value="faction">Sort: faction</option><option value="role">Sort: role</option></select>
     <button id="order" class="small" title="Ascending / descending">↑</button></div>
+  <select id="imgFilter"><option value="">image: any</option><option value="with">image: has one</option><option value="without">image: missing</option></select>
+  <button id="genMissing" class="small" title="Render a neutral reference for every character without one (one at a time, through PromptForge)">Generate missing images</button>
   <label class="muted"><input type="checkbox" id="showVariants" style="width:auto"> show generated variants</label>
   <div id="count" class="muted"></div>
   <div id="list"></div>
@@ -28,6 +30,17 @@
       <button id="save" class="primary">Save</button>
       <button id="del">Delete</button>
       <button id="dismiss" hidden>Dismiss draft</button>
+    </div>
+    <div id="imgbox" class="imgbox" hidden>
+      <div id="imgmain"></div>
+      <div class="imgside">
+        <div class="muted" id="imginfo"></div>
+        <button id="imgGen" class="small">Generate neutral image</button>
+        <button id="imgUp" class="small">Upload…</button>
+        <button id="imgDel" class="small" hidden>Remove</button>
+        <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp" hidden>
+        <div id="imgVariants"></div>
+      </div>
     </div>
     <details open class="seedbox"><summary>Interview</summary>
       <textarea id="seed" rows="3" placeholder="Seed idea, e.g. 'a grumpy dwarf lighthouse keeper who secretly writes love poems'"></textarea>

@@ -22,3 +22,11 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 #filters select{font-size:12px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .item .chips{display:block}.chip{font-size:10px;background:var(--line);color:var(--mut);border-radius:8px;padding:0 6px;margin-right:4px}
 #formBoxes label{display:inline-block;margin-right:14px;color:var(--fg);font-size:13px}#formBoxes input{width:auto}
+
+.thumb{float:left;width:44px;height:56px;object-fit:cover;border-radius:4px;margin:0 8px 0 0;background:var(--line)}
+.item::after{content:"";display:block;clear:both}.item .nothumb{float:left;width:44px;height:56px;border-radius:4px;margin:0 8px 0 0;background:var(--line)}
+.imgbox{display:flex;gap:14px;margin-bottom:12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.imgbox img.main{width:180px;height:232px;object-fit:cover;border-radius:6px;background:var(--line)}
+.imgbox .ph{width:180px;height:232px;border-radius:6px;background:var(--line);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;text-align:center;padding:8px}
+.imgside{flex:1}.imgside button{margin:4px 6px 4px 0}#imgVariants{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#imgVariants figure{margin:0;font-size:11px;color:var(--mut);text-align:center;cursor:pointer}#imgVariants img,#imgVariants .ph2{width:90px;height:116px;object-fit:cover;border-radius:5px;background:var(--line);display:block}

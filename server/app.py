@@ -7,10 +7,15 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
 
     GET  /api/questions                 the question set
     GET  /api/characters                samples + user characters. Optional: q, sort=name|updated|species|faction|role,
-                                        order=asc|desc, tags=a,b, variants=1 and a comma list for each of
+                                        order=asc|desc, tags=a,b, variants=1, image=with|without and a comma list for each of
                                         kind, species, faction, role, project, status, form
     GET  /api/facets                    {field: {value: count}} for the filters
     GET  /api/forms, PUT /api/forms/<id>   the bodies archetypes morph into (human, goat, pig...)
+    GET  /api/characters/<slug>/image   the neutral reference image (404 if none); PUT raw bytes uploads one
+                                        (Content-Type image/png|jpeg|webp), DELETE removes it
+    POST /api/characters/<slug>/image/generate   {seed?} -> {job_id}: render one through PromptForge
+    POST /api/images/generate-missing   -> {job_id, queued}: render every character without an image, one by one
+    GET  /api/image-jobs/<id>           -> {status: running|done|error, image?, error?} (batches add done/failed lists)
     GET  /api/resolve?archetype=&form=&condition=   keywords for one archetype x form x ladder rung
     GET  /api/characters/<slug>
     POST /api/characters                save (samples fork into characters/)
@@ -34,9 +39,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, importer, jobs, questions, store  # noqa: E402
+from core import archetypes, drafts, images, importer, jobs, questions, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -83,7 +88,8 @@ def characters():
         a = request.args
         split = lambda k: [x for x in (a.get(k) or "").split(",") if x.strip()]  # noqa: E731
         return jsonify(store.search(a.get("q") or "", {k: split(k) for k in store.FILTER_FIELDS}, split("tags"),
-                                    a.get("sort") or "name", a.get("order") or "asc", a.get("variants") in ("1", "true")))
+                                    a.get("sort") or "name", a.get("order") or "asc", a.get("variants") in ("1", "true"),
+                                    a.get("image") or ""))
     b = request.get_json(silent=True) or {}
     try:
         prior = store.get(b.get("slug") or "") if b.get("slug") else None
@@ -141,7 +147,53 @@ def character(slug):
             archetypes.sync(slug)  # archetype gone: drops its variants
         return jsonify({"deleted": ok})
     c = store.get(slug)
+    if c:
+        c["image"] = images.updated(slug)  # mtime of its neutral reference image, 0 = none
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
+
+
+_IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+
+
+@app.route("/api/characters/<slug>/image", methods=["GET", "PUT", "DELETE"])
+def character_image(slug):
+    if request.method == "PUT":
+        ext = _IMAGE_TYPES.get((request.mimetype or "").lower())
+        if not ext:
+            return jsonify({"error": "Content-Type must be image/png, image/jpeg or image/webp"}), 415
+        try:
+            return jsonify(images.save_bytes(slug, request.get_data(), ext))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+    if request.method == "DELETE":
+        return jsonify({"deleted": images.delete(slug)})
+    p = images.path(slug)
+    if not p:
+        return jsonify({"error": "no image"}), 404
+    resp = send_file(p, mimetype=images.mimetype(p))
+    resp.headers["Cache-Control"] = "no-cache"  # the UI busts with ?v=<updated>; never serve a stale reference
+    return resp
+
+
+@app.route("/api/characters/<slug>/image/generate", methods=["POST"])
+def character_image_generate(slug):
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify({"job_id": images.generate(slug, b.get("seed"))})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/images/generate-missing", methods=["POST"])
+def images_generate_missing():
+    jid, queued = images.generate_missing()
+    return jsonify({"job_id": jid, "queued": queued})
+
+
+@app.route("/api/image-jobs/<jid>")
+def image_job(jid):
+    j = images.job(jid)
+    return (jsonify(j), 200) if j else (jsonify({"error": "unknown job"}), 404)
 
 
 @app.route("/api/interview/section", methods=["POST"])

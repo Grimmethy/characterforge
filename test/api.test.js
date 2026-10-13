@@ -30,6 +30,15 @@ test('an empty-object body is still sent (accept/dismiss/import post {})', async
   assert.strictEqual(calls[0].init.method, 'POST');
 });
 
+test('a File/Blob body is sent raw with its own content type, not JSON-encoded (image upload)', async () => {
+  const { calls, api } = fake(200, {});
+  const blob = new Blob(['abc'], { type: 'image/png' });
+  await api('/api/characters/x/image', { body: blob });
+  assert.strictEqual(calls[0].init.body, blob);
+  assert.strictEqual(calls[0].init.method, 'PUT');
+  assert.strictEqual(calls[0].init.headers['Content-Type'], 'image/png');
+});
+
 test('requests without a body pass through untouched (GET, DELETE)', async () => {
   const { calls, api } = fake(200, {});
   await api('/api/characters');

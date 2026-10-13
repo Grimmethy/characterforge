@@ -94,6 +94,12 @@ def _tags(v):
     return sorted({str(t).strip().lower() for t in (v or []) if str(t).strip()})
 
 
+def _image_stamp(slug):
+    """mtime of the neutral reference image (0 = none); lazy import: images imports this module."""
+    from . import images
+    return images.updated(slug)
+
+
 def _summary(slug, c, sample, path):
     kind = c.get("kind") or "character"
     return {"slug": slug, "name": c["name"], "sample": sample, "hook": (c["answers"].get("hook") or ""),
@@ -103,6 +109,7 @@ def _summary(slug, c, sample, path):
             "project": str(c.get("project") or "").lower(), "status": str(c.get("status") or "").lower(),
             "tags": _tags(c.get("tags")), "form": c.get("form") or "", "archetype": c.get("archetype") or "",
             "generated": bool(c.get("generated")), "updated": int(os.path.getmtime(path)),
+            "image": _image_stamp(slug),
             "_text": " ".join([c["name"], c["answers"].get("hook") or "", c["keywords"],
                                str(c.get("role") or ""), str(c.get("faction") or "")]).lower()}
 
@@ -125,10 +132,11 @@ def list_all(include_text=False):
 
 
 FILTER_FIELDS = ("kind", "species", "faction", "role", "project", "status", "form")
+IMAGE_FILTERS = ("with", "without")
 SORTS = ("name", "updated", "species", "faction", "role")
 
 
-def search(q="", filters=None, tags=(), sort="name", order="asc", variants=False):
+def search(q="", filters=None, tags=(), sort="name", order="asc", variants=False, image=""):
     """Filtered, sorted character summaries. `q` is a case-insensitive AND-match over name, hook,
     keywords, role and faction; `filters` maps a FILTER_FIELDS name to a set of accepted values;
     `tags` must ALL be present. Generated variants are hidden unless `variants`."""
@@ -144,6 +152,8 @@ def search(q="", filters=None, tags=(), sort="name", order="asc", variants=False
         if any(r[k] not in vals for k, vals in filters.items()):
             continue
         if want_tags and not want_tags <= set(r["tags"]):
+            continue
+        if image == "with" and not r["image"] or image == "without" and r["image"]:
             continue
         r.pop("_text")
         rows.append(r)

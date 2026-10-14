@@ -13,9 +13,29 @@ function buildForm() {
   document.querySelectorAll('button[data-sec]').forEach((b) => b.onclick = (e) => { e.preventDefault(); draft(b.dataset.sec, b); });
 }
 
-async function refresh() {
-  const list = await api('/api/characters');
-  $('list').innerHTML = list.map((c) => `<div class="item ${cur && cur.slug === c.slug ? 'on' : ''}" data-s="${c.slug}">${c.name}${c.sample ? ' ·sample' : ''}<small>${c.hook || ''}</small></div>`).join('');
+const thumb = (c) => c.image ? `<img class="thumb" loading="lazy" src="/api/characters/${encodeURIComponent(c.slug)}/image?v=${c.image}">` : '<span class="nothumb"></span>';
+const FILTERS = ['kind', 'species', 'faction', 'role', 'project', 'status', 'form', 'tags'];
+let FORMS = [], orderDir = 'asc';
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+const qs = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+async function buildFilters() {
+  // Selects keep their value across refreshes; options come from the live facet counts.
+  const fc = await api('/api/facets?variants=' + ($('showVariants').checked ? 1 : 0));
+  $('filters').innerHTML = FILTERS.map((f) => {
+    const old = (document.querySelector(`#filters select[data-f="${f}"]`) || {}).value || '';
+    const opts = Object.entries(fc[f] || {}).sort().map(([v, n]) => `<option value="${esc(v)}" ${v === old ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('');
+    return Object.keys(fc[f] || {}).length ? `<select data-f="${f}"><option value="">${f}: any</option>${opts}</select>` : '';
+  }).join('');
+  document.querySelectorAll('#filters select').forEach((el) => el.onchange = refresh);
+  for (const f of ['species', 'faction', 'role', 'project', 'tags']) $('dl-' + f).innerHTML = Object.keys(fc[f] || {}).map((v) => `<option value="${esc(v)}">`).join('');
+}
+async function refresh(rebuild = true) {
+  if (rebuild === true) await buildFilters();
+  const params = {q: $('q').value.trim(), sort: $('sort').value, order: orderDir, variants: $('showVariants').checked ? 1 : '', image: $('imgFilter').value};
+  document.querySelectorAll('#filters select').forEach((el) => { if (el.value) params[el.dataset.f] = el.value; });
+  const list = await api('/api/characters?' + qs(params));
+  $('count').textContent = `${list.length} character${list.length === 1 ? '' : 's'}`;
+  $('list').innerHTML = list.map((c) => `<div class="item ${cur && cur.slug === c.slug ? 'on' : ''}" data-s="${c.slug}">${thumb(c)}${esc(c.name)}${c.sample ? ' ·sample' : ''}${c.kind === 'archetype' ? ' ·archetype' : ''}<span class="chips">${[c.species, c.faction, c.role].filter(Boolean).map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</span><small>${esc(c.hook)}</small></div>`).join('');
   document.querySelectorAll('.item').forEach((el) => el.onclick = () => open(el.dataset.s));
   const dr = await api('/api/drafts');
   $('draftsHead').hidden = !dr.length;
@@ -34,7 +54,16 @@ function fill(c) {
   $('default_outfit').value = (c.default_outfit || []).join(', '); $('negative_add').value = c.negative_add || '';
   $('weight').value = c.weight == null ? 1.0 : c.weight; $('autofill').checked = !!c.autofill;
   cur.extra = {imported_from: c.imported_from, source_note: c.source_note};
-  $('badge').hidden = !(c.sample || c.draft); $('badge').textContent = c.draft ? 'auto-draft: review, edit, then Save to accept' : 'sample: saving makes your own copy';
+  const gen = c.kind === 'variant';
+  $('kind').value = gen ? 'character' : (c.kind || 'character'); $('status_f').value = c.status || '';
+  for (const f of ['species', 'faction', 'role', 'project']) $(f).value = c[f] || '';
+  $('tags').value = (c.tags || []).join(', ');
+  $('archbox').hidden = $('kind').value !== 'archetype';
+  document.querySelectorAll('#formBoxes input').forEach((b) => { b.checked = (c.forms || []).includes(b.value); });
+  $('conditions').value = (c.conditions || []).map((r) => [r.id, r.name, r.keywords || '', r.negative || ''].join(' | ')).join('\n');
+  if (gen) cur.extra = {...cur.extra, kind: 'variant', archetype: c.archetype, form: c.form, generated: true};
+  $('save').disabled = gen;
+  $('badge').hidden = !(c.sample || c.draft || gen); $('badge').textContent = gen ? 'generated variant: edit its archetype (' + (c.archetype || '?') + ') instead' : c.draft ? 'auto-draft: review, edit, then Save to accept' : 'sample: saving makes your own copy';
   $('del').hidden = !c.slug || c.sample || !!c.draft; $('dismiss').hidden = !c.draft;
 }
 async function openDraft(slug) {
@@ -53,7 +82,75 @@ async function openDraft(slug) {
   fill(merged); $('seed').value = '';
   fresh.forEach((q) => { const t = q === 'keywords' || q === 'backstory' ? $(q) : document.querySelector(`textarea[data-q="${q}"]`); if (t) t.parentElement.classList.add('drafted'); });
 }
-async function open(slug) { const c = await api('/api/characters/' + slug); cur = {slug: c.slug, sample: c.sample}; fill(c); refresh(); }
+
+// ---- neutral reference image: what to expect from this character at a glance ----
+async function showImage(c) {
+  const box = $('imgbox'), slug = c.slug;
+  box.hidden = !slug || !!c.draft;
+  if (box.hidden) return;
+  const isArch = c.kind === 'archetype';
+  const has = !isArch && !!c.image;
+  $('imgmain').innerHTML = isArch ? '<div class="ph">Archetypes are species-neutral: see each form\'s image on the right</div>'
+    : has ? `<img class="main" src="/api/characters/${encodeURIComponent(slug)}/image?v=${Date.now()}">` : '<div class="ph">No neutral image yet</div>';
+  $('imgGen').hidden = isArch || c.sample; $('imgUp').hidden = isArch || c.sample; $('imgDel').hidden = !has || c.sample;
+  $('imgGen').textContent = has ? 'Regenerate neutral image' : 'Generate neutral image';
+  $('imginfo').textContent = isArch ? 'Generated variants' : has ? 'Neutral reference (flat expression, plain background)' : (c.sample ? 'Samples are read-only: save a copy to add an image.' : 'Standing, facing the viewer, flat expression, plain background.');
+  $('imgVariants').innerHTML = '';
+  if (isArch) {
+    const vs = (await api('/api/characters?variants=1&kind=variant')).filter((v) => v.archetype === slug);
+    $('imgVariants').innerHTML = vs.map((v) => `<figure data-s="${esc(v.slug)}">${v.image ? `<img src="/api/characters/${encodeURIComponent(v.slug)}/image?v=${v.image}">` : '<span class="ph2"></span>'}${esc(v.form)}</figure>`).join('');
+    document.querySelectorAll('#imgVariants figure').forEach((f) => f.onclick = () => { $('showVariants').checked = true; open(f.dataset.s); });
+  }
+}
+async function pollImageJob(jid, btn) {
+  for (;;) {
+    const j = await api('/api/image-jobs/' + jid);
+    if (j.status === 'done' || j.status === 'error') return j;
+    if (btn) btn.textContent = `rendering… ${Math.round(Date.now() / 1000 - (j.started || Date.now() / 1000))}s`;
+    await sleep(3000);
+  }
+}
+$('imgGen').onclick = async () => {
+  if (!cur || !cur.slug) return;
+  const b = $('imgGen'), old = b.textContent; b.disabled = true; b.textContent = 'queued…';
+  try {
+    const {job_id} = await api(`/api/characters/${encodeURIComponent(cur.slug)}/image/generate`, {body: {}});
+    const j = await pollImageJob(job_id, b);
+    if (j.status === 'error') throw new Error(j.error);
+  } catch (e) { alert('Image failed: ' + e.message + '\n(PromptForge and ComfyUI must be running.)'); }
+  b.disabled = false; b.textContent = old;
+  const c = await api('/api/characters/' + cur.slug); await showImage(c); refresh(false);
+};
+$('imgUp').onclick = () => $('imgFile').click();
+$('imgFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !cur || !cur.slug) return;
+  try { await api(`/api/characters/${encodeURIComponent(cur.slug)}/image`, {body: f}); } catch (err) { return alert('Upload failed: ' + err.message); }
+  await showImage(await api('/api/characters/' + cur.slug)); refresh(false);
+};
+$('imgDel').onclick = async () => {
+  if (!cur || !cur.slug || !confirm('Remove this reference image?')) return;
+  await api(`/api/characters/${encodeURIComponent(cur.slug)}/image`, {method: 'DELETE'});
+  await showImage(await api('/api/characters/' + cur.slug)); refresh(false);
+};
+$('genMissing').onclick = async () => {
+  const b = $('genMissing'), old = b.textContent; b.disabled = true;
+  try {
+    const {job_id, queued} = await api('/api/images/generate-missing', {body: {}});
+    if (!queued.length) { alert('Every character already has an image.'); return; }
+    for (;;) {
+      const j = await api('/api/image-jobs/' + job_id);
+      b.textContent = `rendering ${j.done.length + Object.keys(j.failed).length}/${queued.length}…`;
+      if (j.status === 'done') { const bad = Object.keys(j.failed).length; if (bad) alert(`${bad} failed. First: ${Object.values(j.failed)[0]}`); break; }
+      refresh(false); await sleep(5000);
+    }
+  } catch (e) { alert('Failed: ' + e.message); } finally { b.disabled = false; b.textContent = old; refresh(false); }
+};
+$('imgFilter').onchange = () => refresh(false);
+
+async function open(slug) { const c = await api('/api/characters/' + slug); cur = {slug: c.slug, sample: c.sample}; fill(c); showImage(c); refresh(); }
+
+
 
 // Interview drafts run as Agent Manager tasks (CharacterForge never calls a model): file a
 // job, then poll its result. Queue latency is minutes, not seconds, so the button shows
@@ -108,7 +205,7 @@ $('import').onclick = async () => {
     refresh();
   } catch (e) { alert('Import failed: ' + e.message); } finally { b.disabled = false; }
 };
-$('new').onclick = () => { cur = {slug: '', sample: false}; fill({answers: {}}); $('seed').value = ''; };
+$('new').onclick = () => { cur = {slug: '', sample: false}; fill({answers: {}}); $('seed').value = ''; $('imgbox').hidden = true; };
 $('draftAll').onclick = async () => {
   // Independent queued tasks: file every section at once (each sees the seed + current
   // answers), rather than serializing minutes of queue latency eleven times over.
@@ -118,13 +215,28 @@ $('draftAll').onclick = async () => {
 };
 $('genKw').onclick = (e) => gen('keywords', e.target);
 $('genBs').onclick = (e) => gen('backstory', e.target);
+function classification() {
+  const out = {kind: $('kind').value, status: $('status_f').value, tags: $('tags').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)};
+  for (const f of ['species', 'faction', 'role', 'project']) out[f] = $(f).value.trim().toLowerCase();
+  if (out.kind === 'archetype') {
+    out.forms = [...document.querySelectorAll('#formBoxes input:checked')].map((b) => b.value);
+    out.conditions = $('conditions').value.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0])
+      .map(([id, name, keywords, negative]) => ({id: id.toLowerCase(), name: name || id, keywords: keywords || '', negative: negative || ''}));
+  }
+  return out;
+}
+$('kind').onchange = () => { $('archbox').hidden = $('kind').value !== 'archetype'; };
+$('q').oninput = () => { clearTimeout($('q')._t); $('q')._t = setTimeout(() => refresh(false), 200); };
+$('sort').onchange = () => refresh(false);
+$('showVariants').onchange = () => refresh(true);
+$('order').onclick = () => { orderDir = orderDir === 'asc' ? 'desc' : 'asc'; $('order').textContent = orderDir === 'asc' ? '↑' : '↓'; refresh(false); };
 $('save').onclick = async () => {
   const a = answers(); const name = $('name').value.trim() || a.name;
   if (!name) return alert('Name is required.');
   a.name = a.name || name;
   const {slug} = await api('/api/characters', {body: {name, slug: cur && !cur.sample ? cur.slug : '', answers: a, keywords: $('keywords').value, backstory: $('backstory').value,
     default_outfit: $('default_outfit').value.split(',').map((x) => x.trim()).filter(Boolean), negative_add: $('negative_add').value,
-    weight: parseFloat($('weight').value) || 1.0, autofill: $('autofill').checked, ...((cur && cur.extra) || {})}});
+    weight: parseFloat($('weight').value) || 1.0, autofill: $('autofill').checked, ...classification(), ...((cur && cur.extra) || {})}});
   if (cur && cur.draft) await api('/api/drafts/' + cur.draft + '/accept', {body: {}});
   await open(slug);
 };
@@ -138,4 +250,8 @@ $('del').onclick = async () => {
   await api('/api/characters/' + cur.slug, {method: 'DELETE'});
   cur = null; $('editor').hidden = true; $('empty').hidden = false; refresh();
 };
-api('/api/questions').then((q) => { QS = q; buildForm(); refresh(); });
+Promise.all([api('/api/questions'), api('/api/forms')]).then(([q, f]) => {
+  QS = q; FORMS = f; buildForm();
+  $('formBoxes').innerHTML = f.map((x) => `<label><input type="checkbox" value="${esc(x.id)}"> ${esc(x.name)}</label>`).join('');
+  refresh();
+});

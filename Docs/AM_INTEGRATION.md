@@ -127,3 +127,22 @@ which restarts the pipeline and cannot set `url`/`process`); plugins load per pr
   only if CharacterForge work should run while it is active.
 - The review branch labels every deterministic approval `deterministic-brain-dump-sort` in
   `reviewProvider`/history (cosmetic, in core `review-task.js`).
+
+
+## Sprite regeneration prompts (`character_sprite_describe`, `character_regen_prompt`)
+
+SceneForge's Regenerate panel sends a sprite picture to `POST /api/regen`; the answer is a redraw prompt and a
+"which character is this" decision. Two Agent Manager tasks, both **premium priority** (a person is waiting at a
+button, so the 95 low tier would never run), both with deterministic review:
+
+| step | source | model profile | input -> output |
+|---|---|---|---|
+| 1 | `character_sprite_describe` | `character-vision` (`data/regen.json` `vision_model`) | the picture (`promptContext.imagePaths`, a core feature: images ride on the draft calls) -> a neutral description |
+| 2 | `character_regen_prompt` | `character-writer` (`writer_model`, an ablated model) | description + the roster of existing characters -> one JSON object: `match` (slug or null), `confidence`, `reason`, `name`, `species`, `species_phrase`, `outfit`, `prompt`, `negative` |
+
+Why two models: the ablated model is text only and cannot see the picture, and the vision model is not ablated. The
+vision step only describes; the writer decides and writes. A made-up `match` slug is turned into "no match".
+Files live under `jobs/regen/` (`requests/ images/ describe/ results/`); `GET /api/regen/<id>` reports
+`describing -> writing -> done|error`. Needs the agent-manager core that reads `promptContext.imagePaths` (without
+it the vision model answers from the text alone and invents a description). Each step swaps the resident Ollama model
+(a cold reload, tens of seconds), so a request takes minutes, not seconds.

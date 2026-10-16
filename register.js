@@ -10,6 +10,9 @@
 // Sources (all domain `character_content`, all LOW priority unless a request is premium):
 //   character_interview          manual interview drafts requested from the UI
 //   character_interview_premium  the same, for a request filed with "premium priority"
+//   character_sprite_describe    a vision model describes a sprite picture (SceneForge's Regenerate -> Suggest)
+//   character_regen_prompt       the writer model turns that into a redraw prompt + which character it is (premium priority:
+//                                interactive, am/regen-prompt.js)
 //   character_autofill           AUTO mode: fills the blanks of characters started in the
 //                                Second Brain (Characters/*.md); output is a proposal in
 //                                drafts/ that a human accepts or dismisses
@@ -26,6 +29,7 @@
 const { taskIdExistsInQueue } = require('agent-manager/src/task-sources.js');
 const interview = require('./am/character-interview.js');
 const autofill = require('./am/character-autofill.js');
+const regen = require('./am/regen-prompt.js');
 
 // character_content is a non-git domain (a result/draft file, not a branch diff), so
 // apply-task.js must dispatch it before the git flow: the generic domain-apply seam
@@ -44,8 +48,10 @@ if (registerDomainApply) {
   registerDomainApply(interview.DOMAIN, ({ task }) => {
     if (task.source === interview.SOURCE_LOW || task.source === interview.SOURCE_PREMIUM) return interview.applyCharacterInterview({ task });
     if (task.source === autofill.SOURCE) return autofill.applyCharacterAutofill({ task });
+    if (task.source === regen.SOURCE_DESCRIBE || task.source === regen.SOURCE_WRITE) return regen.applyRegen({ task });
     throw new Error(`${interview.DOMAIN} task ${task.id}: unknown source "${task.source}" -- no apply handler registered for it`);
   });
   interview.register({ taskIdExistsInQueue });
   autofill.register({ taskIdExistsInQueue });
+  regen.register({ taskIdExistsInQueue });
 }

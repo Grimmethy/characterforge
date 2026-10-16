@@ -26,6 +26,9 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
     POST /api/interview/text            {kind: keywords|backstory, name, answers} -> {job_id}
     GET  /api/interview/job/<id>        -> {status: pending|done|error, drafts|text, error}
     (both POSTs take an optional priority: "premium"; the default is low)
+    POST /api/regen?hint=&name=         raw PNG/JPEG/WebP body (a sprite) -> {id}: Agent Manager describes it (vision model) and
+                                        writes a redraw prompt + which character it is (writer model)
+    GET  /api/regen/<id>                -> {status: describing|writing|done|error, description?, proposal?, error?}
     GET  /api/drafts                    auto-mode proposals (drafting|ready)
     GET  /api/drafts/<slug>
     POST /api/drafts/<slug>/accept|dismiss
@@ -41,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, images, importer, jobs, questions, store  # noqa: E402
+from core import archetypes, drafts, images, importer, jobs, questions, regen, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -218,6 +221,20 @@ def interview_text():
 def interview_job(jid):
     st = jobs.status(jid)
     return (jsonify(st), 200) if st else (jsonify({"error": "unknown job"}), 404)
+
+
+@app.route("/api/regen", methods=["POST"])
+def regen_submit():
+    try:
+        return jsonify({"id": regen.submit(request.get_data(), request.args.get("hint", ""), request.args.get("name", ""))})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/regen/<rid>")
+def regen_status(rid):
+    st = regen.status(rid)
+    return (jsonify(st), 200) if st else (jsonify({"error": "unknown request"}), 404)
 
 
 @app.route("/api/drafts")

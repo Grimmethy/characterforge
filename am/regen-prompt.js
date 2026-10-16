@@ -111,7 +111,7 @@ function writeImplement(task, planText) {
     '1. Decide whether it is one of the EXISTING characters. Match on species AND the signature look (outfit, colours, build), not on pose. If it is a different outfit of an existing character, still match it. If nothing fits, match is null.',
     '2. Write the prompt used to redraw the whole character with an image generator (Danbooru-style tag list, comma separated). Lead with the species and count tags, weighted, for example "(anthropomorphic pig:1.3), pig snout, pig ears", then body, face, hair, every garment with colours, held props, expression, and finish with "watercolor illustration, muted colors" (use another art style only if the description names one). When you match a character, reuse the species words from its keywords. Never drop the species: a prompt without it turns the animal into a human.',
     '3. Write the NEGATIVE list of things the image generator should avoid. Rules, because a negative that names something the character HAS removes it from the picture: (a) never list anything the description mentions: not the species, not its horns, ears, tail or other anatomy, not a garment or prop, not the art style or medium (never negate "watercolor" for a watercolor sprite); (b) never write "no X" or "without X": the generator cannot read negation, so "no snout" REMOVES snouts: list the bare thing to avoid or leave it out; (c) good negatives are generic faults and wrong species: "text, watermark, blurry, extra limbs, deformed, multiple characters, cropped" and the species this character is NOT (a pig sprite may avoid "human, goat").',
-    'If the description says the figure is cut off, damaged or overlapped by another figure, write the prompt for ONE complete character and add "solo" to it; add "multiple characters" to the negative.',
+    'The result is ONE character sprite. If the picture also shows another figure (overlapping, draped across, behind or beside the main one, even of another species), write the prompt for the MAIN figure only: the most complete, upright one, or the one the user\'s note names. Add "solo" to the prompt and "multiple characters, two characters" to the negative. Never describe the other figure in the prompt: not its species, its horns, its clothes, or "second figure". If the main figure is cut off or damaged, still write the prompt for one complete character.',
     '',
     `Description:\n${ctx.description}`,
     ctx.hint ? `\nNote from the user: ${ctx.hint}` : '',
@@ -159,6 +159,20 @@ function checkSpecies(species, roster) {
   return vocab.some((v) => species.includes(v)) ? null : `species "${species}" is not on the roster (${vocab.join(', ')}): check the sprite and the description`;
 }
 
+// A sprite is ONE character. The first live run's pig-with-a-goat-across-him got "second figure at his legs: (anthropomorphic goat:1.2),
+// two characters" in its prompt, so the redraw would have drawn the goat again. Enforced here as well as in the writer prompt:
+// tags that announce a second figure are removed, "solo" is always there, "multiple characters" is always in the negative.
+const SECOND_FIGURE = /\b(two|2|three|multiple|second|another|other|extra)\s+(characters?|figures?|people|persons?|creatures?)\b|^\s*(second|other)\s+figure|\bdraped (across|over)\b/i;
+function soloTags(prompt, negative) {
+  const tags = String(prompt).split(',').map((t) => t.trim()).filter(Boolean);
+  const kept = tags.filter((t) => !SECOND_FIGURE.test(t));
+  const removed = tags.filter((t) => SECOND_FIGURE.test(t));
+  if (!kept.some((t) => /^\(?solo\b/i.test(t))) kept.splice(Math.min(kept.length, 2), 0, 'solo');
+  const neg = String(negative).split(',').map((t) => t.trim()).filter(Boolean);
+  if (!neg.some((t) => /^multiple characters$/i.test(t))) neg.push('multiple characters');
+  return { prompt: kept.join(', '), negative: neg.join(', '), removed };
+}
+
 function normalizeProposal(obj, roster, description) {
   if (!obj || typeof obj !== 'object') return null;
   const slugs = new Set((roster || []).map((c) => c.slug));
@@ -171,13 +185,14 @@ function normalizeProposal(obj, roster, description) {
   if (!Number.isFinite(confidence)) confidence = 0;
   const species = str(obj.species).toLowerCase();
   const warning = checkSpecies(species, roster);
-  const neg = cleanNegative(prompt, str(obj.negative), description);
+  const solo = soloTags(prompt, str(obj.negative));
+  const neg = cleanNegative(solo.prompt, solo.negative, description);
   confidence = Math.min(1, Math.max(0, confidence));
   if (warning) confidence = Math.min(confidence, 0.4);
   return {
     match, confidence, reason: [str(obj.reason).replace(/([^.!?])$/, '$1.'), warning ? `Warning: ${warning}.` : ''].filter(Boolean).join(' '), name: str(obj.name),
     species, species_phrase: str(obj.species_phrase), outfit: str(obj.outfit),
-    prompt, negative: neg.negative, dropped_negatives: neg.dropped, species_warning: warning,
+    prompt: solo.prompt, negative: neg.negative, dropped_negatives: neg.dropped, removed_prompt_tags: solo.removed, species_warning: warning,
   };
 }
 
@@ -235,6 +250,6 @@ function register({ taskIdExistsInQueue }) {
 }
 
 module.exports = {
-  register, applyRegen, nextDescribeTask, nextWriteTask, normalizeProposal, cleanNegative, checkSpecies, validate, describeImplement, writeImplement,
+  register, applyRegen, nextDescribeTask, nextWriteTask, normalizeProposal, cleanNegative, checkSpecies, soloTags, validate, describeImplement, writeImplement,
   DOMAIN, SOURCE_DESCRIBE, SOURCE_WRITE, PROFILE_VISION, PROFILE_WRITER,
 };

@@ -166,17 +166,37 @@ test('a roster species passes cleanly, compound words included ("goat-like creat
   assert.strictEqual(p.species_warning, null);
 });
 
-test('normalizeProposal returns the cleaned negative and what it dropped; the prompt itself is untouched', () => {
+test('normalizeProposal returns the cleaned negative and what it dropped; the prompt changes only by "solo"', () => {
   const p = rp.normalizeProposal({ ...proposal, negative: 'human, no pig ears, text, pig snout' }, liveRoster);
-  assert.strictEqual(p.negative, 'human, text');
+  assert.strictEqual(p.negative, 'human, text, multiple characters');
   assert.deepStrictEqual(p.dropped_negatives, ['no pig ears', 'pig snout']);
-  assert.strictEqual(p.prompt, proposal.prompt);
+  assert.strictEqual(p.prompt, proposal.prompt.split(', ').slice(0, 2).concat(['solo'], proposal.prompt.split(', ').slice(2)).join(', '));
+  assert.deepStrictEqual(p.removed_prompt_tags, []);
+});
+
+test('a sprite is ONE character: tags that announce a second figure are removed, solo and the negative are always there (live sprite 4)', () => {
+  const live = '(anthropomorphic pig:1.3), pig snout, pig ears, slim, wide open grin, olive flat cap, leather waistcoat, teal trousers, '
+    + 'second figure at his legs: (anthropomorphic goat:1.2), cream fur, curved horns, green vest, slumped draped across the pig\'s lower legs, '
+    + 'two characters, painterly digital illustration, muted earth tones';
+  const r = rp.soloTags(live, 'text, watermark, human');
+  assert.deepStrictEqual(r.removed, ['second figure at his legs: (anthropomorphic goat:1.2)', "slumped draped across the pig's lower legs", 'two characters']);
+  assert.ok(r.prompt.split(', ').includes('solo'));
+  assert.ok(!/second figure|two characters|draped/.test(r.prompt));
+  assert.ok(r.prompt.includes('olive flat cap'));                       // the pig's own tags survive
+  assert.strictEqual(r.negative, 'text, watermark, human, multiple characters');
+});
+
+test('solo is not added twice, and "multiple characters" is not added twice; "one other" style tags are untouched', () => {
+  const r = rp.soloTags('(anthropomorphic goat:1.3), (solo:1.1), 1other, horns', 'text, Multiple Characters');
+  assert.strictEqual((r.prompt.match(/solo/g) || []).length, 1);
+  assert.strictEqual(r.negative, 'text, Multiple Characters');
+  assert.deepStrictEqual(r.removed, []);
 });
 
 test('the writer prompt states the negative rules and the finishing style', () => {
   const t = { source: 'character_regen_prompt', promptContext: { description: 'd', hint: '', roster: liveRoster } };
   const text = rp.writeImplement(t, 'plan');
-  for (const bit of ['never list anything the description mentions', 'never write "no X"', 'never negate "watercolor"', 'ONE complete character', 'watercolor illustration, muted colors']) {
+  for (const bit of ['never list anything the description mentions', 'never write "no X"', 'never negate "watercolor"', 'ONE character sprite', 'Never describe the other figure', 'watercolor illustration, muted colors']) {
     assert.ok(text.includes(bit), bit);
   }
 });

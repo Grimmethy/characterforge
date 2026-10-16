@@ -153,3 +153,10 @@ A negative tag is dropped when it starts with no/not/without, when every one of 
 art style the prompt or the description uses; the dropped tags are returned as `dropped_negatives`. A `species` that is not on
 the roster (a pig with a goat lying across him was read as "a hare") sets `species_warning`, caps `confidence` at 0.4 and adds a
 "Warning: ..." sentence to `reason`, which SceneForge shows next to the suggestion.
+
+**A sprite is one character (2026-10-16, second live check).** The writer put the goat lying across a pig into the pig's prompt
+("second figure at his legs: (anthropomorphic goat:1.2) ... two characters"), so the redraw would have drawn him again. The prompt
+now says to write for the main figure only, and `normalizeProposal` enforces it: tags that announce a second figure (two/second/
+another/multiple characters or figures, "draped across") are removed (`removed_prompt_tags`), `solo` is always in the prompt and
+`multiple characters` always in the negative. Known limit: tags that merely describe the other figure ("curved horns", "green vest")
+cannot be recognised in code and still depend on the writer following the rule.

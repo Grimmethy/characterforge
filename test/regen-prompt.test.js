@@ -8,11 +8,9 @@ const path = require('path');
 
 const jobsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-regen-'));
 process.env.CHARACTERFORGE_JOBS_DIR = jobsDir;
-process.env.CHARACTERFORGE_VISION_MODEL = 'vision:test';
-process.env.CHARACTERFORGE_WRITER_MODEL = 'writer:test';
 
 const registry = require('agent-manager/src/task-source-registry.js');
-const { getModelProfile } = require('agent-manager/src/model-profile-registry.js');
+const { getModelProfile, clearModelProfileRegistry: clearModelProfiles } = require('agent-manager/src/model-profile-registry.js');
 const rp = require('../am/regen-prompt.js');
 
 const base = path.join(jobsDir, 'regen');
@@ -27,22 +25,40 @@ const read = (dir, id) => JSON.parse(fs.readFileSync(path.join(base, dir, `${id}
 const proposal = { match: 'Bourgeois_pig', confidence: 0.8, reason: 'same coat', name: 'Bourgeois', species: 'Pig',
   species_phrase: '(anthropomorphic pig:1.3)', outfit: 'brown frock coat', prompt: '(anthropomorphic pig:1.3), pig snout, brown frock coat, watercolor illustration', negative: 'text' };
 
-test('registers two premium sources, each with its own model profile and deterministic review', () => {
+function registeredWith(env) {
+  for (const k of ['CHARACTERFORGE_VISION_MODEL', 'CHARACTERFORGE_WRITER_MODEL']) delete process.env[k];
+  Object.assign(process.env, env);
   registry.clearRegistry();
+  clearModelProfiles();
   rp.register({ taskIdExistsInQueue: none });
-  const d = registry.getRegisteredSource('character_sprite_describe');
-  const w = registry.getRegisteredSource('character_regen_prompt');
+  return [registry.getRegisteredSource('character_sprite_describe'), registry.getRegisteredSource('character_regen_prompt')];
+}
+
+test('registers two interactive-priority sources with deterministic review', () => {
+  const [d, w] = registeredWith({});
   for (const s of [d, w]) {
-    assert.strictEqual(s.priority, 12);           // interactive: a person is waiting at a button
+    assert.strictEqual(s.priority, 1);            // interactive: a person is waiting; must beat background sources (arch_* run at 2-5 here)
     assert.strictEqual(s.noAutoRetry, true);
     assert.strictEqual(s.strictOutputOnly, true);
     assert.strictEqual(typeof s.deterministicReviewValidate, 'function');
   }
-  assert.strictEqual(d.modelProfile, 'character-vision');
+});
+
+test('by default both steps use the resident model: no model profile, so no swap', () => {
+  const [d, w] = registeredWith({});
+  assert.strictEqual(d.modelProfile, undefined);
+  assert.strictEqual(w.modelProfile, undefined);
+  assert.strictEqual(getModelProfile('character-vision'), undefined);
+});
+
+test('a configured model gets its own profile (and only that step)', () => {
+  const [d, w] = registeredWith({ CHARACTERFORGE_WRITER_MODEL: 'writer:test' });
+  assert.strictEqual(d.modelProfile, undefined);
   assert.strictEqual(w.modelProfile, 'character-writer');
-  assert.strictEqual(getModelProfile('character-vision').model, 'vision:test');
   assert.strictEqual(getModelProfile('character-writer').model, 'writer:test');
-  assert.strictEqual(getModelProfile('character-vision').think, false);
+  assert.strictEqual(getModelProfile('character-writer').think, false);
+  const [d2] = registeredWith({ CHARACTERFORGE_VISION_MODEL: 'vision:test' });
+  assert.strictEqual(d2.modelProfile, 'character-vision');
 });
 
 test('describe task carries the picture; the writer task waits for the description', () => {

@@ -3,20 +3,22 @@
 // character_sprite_describe + character_regen_prompt: the two steps that turn a SPRITE PICTURE into a redraw prompt
 // and a "which character is this" decision (server/core/regen.py files the requests under jobs/regen/).
 //
-//   1. character_sprite_describe  promptContext.imagePaths -> agent-manager shows the picture to a VISION model
-//                                 (modelProfile character-vision); its reply is a neutral description.
-//   2. character_regen_prompt     the WRITER model (modelProfile character-writer, an ablated model) reads that
-//                                 description + the character roster and replies with one JSON object.
+//   1. character_sprite_describe  promptContext.imagePaths -> agent-manager shows the picture to a vision-capable model;
+//                                 its reply is a neutral description.
+//   2. character_regen_prompt     a model reads that description + the character roster and replies with one JSON object.
+// Both use the pipeline's own RESIDENT model unless data/regen.json (or the env) names another: the resident qwen3.8 is
+// vision-capable, and every other model costs a full unload/load (70-110 s from this box's spinning disk) each way. A
+// model profile is only registered for a step that has a model configured.
 //
-// Interactive (a person is waiting at a button in SceneForge), so both run at the premium priority, not the low
-// background tier. Review is deterministic. Nothing here calls a model: agent-manager's workers do.
+// Interactive (a person is waiting at a button in SceneForge), so both run at the interactive priority (1: ahead of the
+// busiest background sources), not the low background tier. Review is deterministic. Nothing here calls a model: agent-manager's workers do.
 
 const fs = require('fs');
 const path = require('path');
 const { registerTaskSource } = require('agent-manager/src/task-source-registry.js');
 const { registerModelProfile } = require('agent-manager/src/model-profile-registry.js');
 const {
-  JOBS_DIR, ROOT, PRIORITY_PREMIUM, readJson, writeJsonAtomic, parseJsonObject, domainConfigured,
+  JOBS_DIR, ROOT, PRIORITY_INTERACTIVE, readJson, writeJsonAtomic, parseJsonObject, domainConfigured,
 } = require('./common.js');
 
 const DOMAIN = 'character_content';
@@ -177,16 +179,18 @@ function applyRegen({ task }) {
 
 function register({ taskIdExistsInQueue }) {
   const m = models();
-  for (const [name, model] of [[PROFILE_VISION, m.vision], [PROFILE_WRITER, m.writer]]) {
+  const profileFor = (name, model) => {
+    if (!model) return undefined;            // empty = the resident model, no swap
     try { registerModelProfile(name, { backend: 'local', model, think: false }); } catch { /* already registered in this process */ }
-  }
-  const common = { priority: PRIORITY_PREMIUM, deterministicReviewValidate: validate, noAutoRetry: true, strictOutputOnly: true };
+    return name;
+  };
+  const common = { priority: PRIORITY_INTERACTIVE, deterministicReviewValidate: validate, noAutoRetry: true, strictOutputOnly: true };
   registerTaskSource(SOURCE_DESCRIBE, {
-    ...common, modelProfile: PROFILE_VISION, buildPlanPrompt: describePlan, buildImplementPrompt: describeImplement,
+    ...common, modelProfile: profileFor(PROFILE_VISION, m.vision), buildPlanPrompt: describePlan, buildImplementPrompt: describeImplement,
     next: () => (domainConfigured() ? nextDescribeTask({ taskIdExistsInQueue }) : null),
   });
   registerTaskSource(SOURCE_WRITE, {
-    ...common, modelProfile: PROFILE_WRITER, buildPlanPrompt: writePlan, buildImplementPrompt: writeImplement,
+    ...common, modelProfile: profileFor(PROFILE_WRITER, m.writer), buildPlanPrompt: writePlan, buildImplementPrompt: writeImplement,
     next: () => (domainConfigured() ? nextWriteTask({ taskIdExistsInQueue }) : null),
   });
 }

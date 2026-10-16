@@ -137,11 +137,10 @@ button, so the 95 low tier would never run), both with deterministic review:
 
 | step | source | model profile | input -> output |
 |---|---|---|---|
-| 1 | `character_sprite_describe` | `character-vision` (`data/regen.json` `vision_model`) | the picture (`promptContext.imagePaths`, a core feature: images ride on the draft calls) -> a neutral description |
-| 2 | `character_regen_prompt` | `character-writer` (`writer_model`, an ablated model) | description + the roster of existing characters -> one JSON object: `match` (slug or null), `confidence`, `reason`, `name`, `species`, `species_phrase`, `outfit`, `prompt`, `negative` |
+| 1 | `character_sprite_describe` | the pipeline's resident model (set `vision_model` in `data/regen.json` for another) | the picture (`promptContext.imagePaths`, a core feature: images ride on the draft calls) -> a neutral description |
+| 2 | `character_regen_prompt` | the pipeline's resident model (`writer_model` for another, e.g. an ablated one) | description + the roster of existing characters -> one JSON object: `match` (slug or null), `confidence`, `reason`, `name`, `species`, `species_phrase`, `outfit`, `prompt`, `negative` |
 
-Why two models: the ablated model is text only and cannot see the picture, and the vision model is not ablated. The
-vision step only describes; the writer decides and writes. A made-up `match` slug is turned into "no match".
+Models: the pipeline's resident qwen3.8 is vision-capable (it ships a CLIP projector), so by default BOTH steps run on it and nothing is swapped. A first version used a separate 8B vision model and an ablated writer; every call then evicted the resident model and reloaded from the spinning disk (70-110 s each way), so one sprite took ~25 minutes. Name another model only if the resident one cannot do the job (an ablated model has no vision, so it can only be the writer). A made-up `match` slug is turned into "no match".
 Files live under `jobs/regen/` (`requests/ images/ describe/ results/`); `GET /api/regen/<id>` reports
 `describing -> writing -> done|error`. Needs the agent-manager core that reads `promptContext.imagePaths` (without
 it the vision model answers from the text alone and invents a description). Each step swaps the resident Ollama model

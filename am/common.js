@@ -19,6 +19,10 @@ const SAMPLES_DIR = path.join(ROOT, 'samples');
 // filed as premium, which slots in just under adhoc.
 const PRIORITY_LOW = 95;
 const PRIORITY_PREMIUM = 12;
+// User-initiated, someone waiting at a button (sprite regeneration prompts). A task is only generated while fewer than
+// `lanes` in-flight tasks have an equal-or-better priority number, so this must beat the busiest background sources:
+// on this install arch_* are overridden to 2-5 and 12 / 9 were never asked to generate. 1 is above those.
+const PRIORITY_INTERACTIVE = 1;
 
 function readJson(p) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
@@ -97,7 +101,7 @@ function validateDraft(task) {
 
 module.exports = {
   ROOT, JOBS_DIR, DRAFTS_DIR, CHARACTERS_DIR, SAMPLES_DIR,
-  PRIORITY_LOW, PRIORITY_PREMIUM, SECTIONS,
+  PRIORITY_LOW, PRIORITY_PREMIUM, PRIORITY_INTERACTIVE, SECTIONS,
   readJson, writeJsonAtomic, parseJsonObject, filterDrafts, slugify, validateDraft,
   domainConfigured, resetDomainCache,
 };

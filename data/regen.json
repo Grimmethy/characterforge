@@ -1,5 +1,5 @@
 {
-  "vision_model": "qwen3-vl:8b-instruct",
-  "writer_model": "qwen3.8-27b-uncensored:q4_k_m",
-  "note": "Ollama tags for the two sprite-regeneration tasks: the vision model looks at the sprite and describes it neutrally; the writer (an ablated model, so it will not balk at a battered or half-dressed figure) turns that description into a prompt and decides which existing character it is. CHARACTERFORGE_VISION_MODEL / CHARACTERFORGE_WRITER_MODEL override these."
+  "vision_model": "",
+  "writer_model": "",
+  "note": "Ollama tags for the two sprite-regeneration tasks. EMPTY (the default) = use the pipeline's own resident model, which is vision-capable (qwen3.8 has a CLIP projector): no model swap, so no 70-110 s reload on a spinning disk. Set a tag only when the resident model cannot do the job, for example an ablated writer if the resident one refuses; that costs a full swap each way. CHARACTERFORGE_VISION_MODEL / CHARACTERFORGE_WRITER_MODEL override these."
 }

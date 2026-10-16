@@ -145,3 +145,11 @@ Files live under `jobs/regen/` (`requests/ images/ describe/ results/`); `GET /a
 `describing -> writing -> done|error`. Needs the agent-manager core that reads `promptContext.imagePaths` (without
 it the vision model answers from the text alone and invents a description). Each step swaps the resident Ollama model
 (a cold reload, tens of seconds), so a request takes minutes, not seconds.
+
+**Guardrails on the writer's answer (2026-10-16).** The prompt tells the model what a negative may and may not contain, and
+`normalizeProposal` enforces it, because the first live run produced a goat whose negative said "large horns, spiral horns", a
+watercolor sprite whose negative said "watercolor", and "no snout" (which removes snouts: the generator cannot read negation).
+A negative tag is dropped when it starts with no/not/without, when every one of its words is in the prompt, or when it names an
+art style the prompt or the description uses; the dropped tags are returned as `dropped_negatives`. A `species` that is not on
+the roster (a pig with a goat lying across him was read as "a hare") sets `species_warning`, caps `confidence` at 0.4 and adds a
+"Warning: ..." sentence to `reason`, which SceneForge shows next to the suggestion.

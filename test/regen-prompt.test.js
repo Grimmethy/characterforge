@@ -116,3 +116,67 @@ test('apply writes the describe file, then the result; failures write an error s
   assert.ok(r.skipped);
   assert.strictEqual(read('results', bad).status, 'error');
 });
+
+// --- replays of the live 2026-10-16 run (pigs-vs-goat) ------------------------------------------------------------------------
+const liveRoster = [
+  { slug: 'Peasant_A_goat', name: 'Peasant A', species: 'goat', hook: 'a thin farmhand', keywords: '(anthropomorphic goat:1.3)' },
+  { slug: 'Bourgeois_pig', name: 'Bourgeois', species: 'pig', hook: 'a plump landlord', keywords: '(anthropomorphic pig:1.3)' },
+  { slug: 'Cindy', name: 'Cindy', species: 'human', hook: 'a girl', keywords: '1girl' },
+];
+
+test('a negative never removes what the prompt asks for: the goat\'s horns, a watercolor sprite\'s style', () => {
+  const goat = rp.cleanNegative('(anthropomorphic goat:1.3), (large curled spiral ram horns:1.3), white fur, tunic',
+    'human hands, large horns, spiral horns, muscular, watercolor, photorealistic, 3d render', 'A watercolor goat with horns');
+  assert.deepStrictEqual(goat.dropped, ['large horns', 'spiral horns', 'watercolor']);
+  assert.strictEqual(goat.negative, 'human hands, muscular, photorealistic, 3d render');
+});
+
+test('"no X" and "without X" are dropped: the generator cannot read negation (\"no snout\" removes snouts)', () => {
+  const r = rp.cleanNegative('(anthropomorphic pig:1.3), pig snout, pig ears', 'human, no snout, no pig ears, without tail, extra limbs, missing limbs');
+  assert.deepStrictEqual(r.dropped, ['no snout', 'no pig ears', 'without tail']);
+  assert.strictEqual(r.negative, 'human, extra limbs, missing limbs');
+});
+
+test('a generic fault is kept even when its words appear in the prompt ("extra limbs" vs "long limbs")', () => {
+  const r = rp.cleanNegative('slim, long limbs, long arms', 'extra limbs, deformed');
+  assert.strictEqual(r.negative, 'extra limbs, deformed');
+  assert.deepStrictEqual(r.dropped, []);
+});
+
+test('the sprite\'s own style is dropped from the negative when only the DESCRIPTION names it', () => {
+  const r = rp.cleanNegative('pig, vest, illustrative style, flat shading', 'watercolor, bleeding edges, text', 'A loose watercolor painting of a pig.');
+  assert.deepStrictEqual(r.dropped, ['watercolor']);
+  assert.strictEqual(r.negative, 'bleeding edges, text');
+});
+
+test('a species outside the roster is flagged and its confidence capped (the "hare" that was a pig with a goat across him)', () => {
+  const p = rp.normalizeProposal({ ...proposal, species: 'rabbit', confidence: 0.95, match: null,
+    prompt: '(anthropomorphic rabbit:1.3), rabbit ears, newsboy cap, waistcoat' }, liveRoster, 'a pink lanky rabbit');
+  assert.ok(p.confidence <= 0.4);
+  assert.match(p.species_warning, /rabbit.*not on the roster \(goat, pig, human\)/);
+  assert.match(p.reason, /^same coat\. Warning: species "rabbit"/);
+});
+
+test('a roster species passes cleanly, compound words included ("goat-like creature")', () => {
+  assert.strictEqual(rp.checkSpecies('pig', liveRoster), null);
+  assert.strictEqual(rp.checkSpecies('goat-like creature', liveRoster), null);
+  assert.strictEqual(rp.checkSpecies('rabbit', []), null);          // no roster: nothing to compare with
+  const p = rp.normalizeProposal({ ...proposal, species: 'pig', confidence: 0.8 }, liveRoster);
+  assert.strictEqual(p.confidence, 0.8);
+  assert.strictEqual(p.species_warning, null);
+});
+
+test('normalizeProposal returns the cleaned negative and what it dropped; the prompt itself is untouched', () => {
+  const p = rp.normalizeProposal({ ...proposal, negative: 'human, no pig ears, text, pig snout' }, liveRoster);
+  assert.strictEqual(p.negative, 'human, text');
+  assert.deepStrictEqual(p.dropped_negatives, ['no pig ears', 'pig snout']);
+  assert.strictEqual(p.prompt, proposal.prompt);
+});
+
+test('the writer prompt states the negative rules and the finishing style', () => {
+  const t = { source: 'character_regen_prompt', promptContext: { description: 'd', hint: '', roster: liveRoster } };
+  const text = rp.writeImplement(t, 'plan');
+  for (const bit of ['never list anything the description mentions', 'never write "no X"', 'never negate "watercolor"', 'ONE complete character', 'watercolor illustration, muted colors']) {
+    assert.ok(text.includes(bit), bit);
+  }
+});

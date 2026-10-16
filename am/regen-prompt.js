@@ -109,7 +109,9 @@ function writeImplement(task, planText) {
   return [
     'A sprite picture of a character was described below. Do two things.',
     '1. Decide whether it is one of the EXISTING characters. Match on species AND the signature look (outfit, colours, build), not on pose. If it is a different outfit of an existing character, still match it. If nothing fits, match is null.',
-    '2. Write the prompt used to redraw the whole character with an image generator (Danbooru-style tag list, comma separated). Lead with the species and count tags, weighted, for example "(anthropomorphic pig:1.3), pig snout, pig ears", then body, face, hair, every garment with colours, held props, expression, and finish with "watercolor illustration, muted colors". When you match a character, reuse the species words from its keywords. Never drop the species: a prompt without it turns the animal into a human.',
+    '2. Write the prompt used to redraw the whole character with an image generator (Danbooru-style tag list, comma separated). Lead with the species and count tags, weighted, for example "(anthropomorphic pig:1.3), pig snout, pig ears", then body, face, hair, every garment with colours, held props, expression, and finish with "watercolor illustration, muted colors" (use another art style only if the description names one). When you match a character, reuse the species words from its keywords. Never drop the species: a prompt without it turns the animal into a human.',
+    '3. Write the NEGATIVE list of things the image generator should avoid. Rules, because a negative that names something the character HAS removes it from the picture: (a) never list anything the description mentions: not the species, not its horns, ears, tail or other anatomy, not a garment or prop, not the art style or medium (never negate "watercolor" for a watercolor sprite); (b) never write "no X" or "without X": the generator cannot read negation, so "no snout" REMOVES snouts: list the bare thing to avoid or leave it out; (c) good negatives are generic faults and wrong species: "text, watermark, blurry, extra limbs, deformed, multiple characters, cropped" and the species this character is NOT (a pig sprite may avoid "human, goat").',
+    'If the description says the figure is cut off, damaged or overlapped by another figure, write the prompt for ONE complete character and add "solo" to it; add "multiple characters" to the negative.',
     '',
     `Description:\n${ctx.description}`,
     ctx.hint ? `\nNote from the user: ${ctx.hint}` : '',
@@ -125,7 +127,39 @@ function writeImplement(task, planText) {
 
 // --- validation + apply ------------------------------------------------------------------------------------------
 
-function normalizeProposal(obj, roster) {
+// A negative that names something the prompt asks for removes it from the picture (a live run: the goat's negative said "large
+// horns, spiral horns", another said "watercolor" for a watercolor sprite), and the generator cannot read "no X" ("no snout" removes
+// snouts). The writer is told so, but a model drifts, so this enforces it: drop a negative tag whose words are all in the prompt, and
+// any tag that starts with a negation word. Returns {negative, dropped}.
+const NEG_STOP = new Set(['a', 'an', 'the', 'of', 'and', 'with', 'in', 'on', 'to', 'very', 'too']);
+const wordsOf = (t) => String(t).toLowerCase().replace(/[()]/g, ' ').replace(/:[0-9.]+/g, ' ').split(/[^a-z0-9]+/).filter((w) => w && !NEG_STOP.has(w));
+// Art-style words are checked against the description too: the sprite IS painted in that style whether or not the prompt repeats it.
+const STYLE_WORDS = new Set(['watercolor', 'watercolour', 'gouache', 'painterly', 'brushwork', 'sketch', 'sketchy', 'ink', 'pencil', 'illustration']);
+function cleanNegative(prompt, negative, description) {
+  const promptWords = new Set(wordsOf(prompt));
+  const descWords = new Set(wordsOf(description || ''));
+  const kept = []; const dropped = [];
+  for (const raw of String(negative || '').split(',')) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    const ws = wordsOf(tag);
+    const negated = /^(no|not|without)\b/i.test(tag);
+    const inPrompt = ws.length > 0 && ws.every((w) => promptWords.has(w));
+    const sprStyle = ws.some((w) => STYLE_WORDS.has(w) && (promptWords.has(w) || descWords.has(w)));
+    if (negated || inPrompt || sprStyle) dropped.push(tag); else kept.push(tag);
+  }
+  return { negative: kept.join(', '), dropped };
+}
+
+// Species the roster knows (pig, goat, human, gnome...). A species outside it is more likely a misreading of a damaged sprite than a
+// real new species (a live run read a pig with a goat lying across him as "a hare"): flag it and cap the confidence.
+function checkSpecies(species, roster) {
+  const vocab = [...new Set((roster || []).map((c) => String(c.species || '').toLowerCase().trim()).filter(Boolean))];
+  if (!vocab.length || !species) return null;
+  return vocab.some((v) => species.includes(v)) ? null : `species "${species}" is not on the roster (${vocab.join(', ')}): check the sprite and the description`;
+}
+
+function normalizeProposal(obj, roster, description) {
   if (!obj || typeof obj !== 'object') return null;
   const slugs = new Set((roster || []).map((c) => c.slug));
   const str = (v) => String(v == null ? '' : v).trim();
@@ -135,10 +169,15 @@ function normalizeProposal(obj, roster) {
   if (match && !slugs.has(match)) match = null;      // a made-up slug is no match
   let confidence = Number(obj.confidence);
   if (!Number.isFinite(confidence)) confidence = 0;
+  const species = str(obj.species).toLowerCase();
+  const warning = checkSpecies(species, roster);
+  const neg = cleanNegative(prompt, str(obj.negative), description);
+  confidence = Math.min(1, Math.max(0, confidence));
+  if (warning) confidence = Math.min(confidence, 0.4);
   return {
-    match, confidence: Math.min(1, Math.max(0, confidence)), reason: str(obj.reason), name: str(obj.name),
-    species: str(obj.species).toLowerCase(), species_phrase: str(obj.species_phrase), outfit: str(obj.outfit),
-    prompt, negative: str(obj.negative),
+    match, confidence, reason: [str(obj.reason).replace(/([^.!?])$/, '$1.'), warning ? `Warning: ${warning}.` : ''].filter(Boolean).join(' '), name: str(obj.name),
+    species, species_phrase: str(obj.species_phrase), outfit: str(obj.outfit),
+    prompt, negative: neg.negative, dropped_negatives: neg.dropped, species_warning: warning,
   };
 }
 
@@ -147,7 +186,7 @@ function validate(task) {
   if (task.source === SOURCE_DESCRIBE) {
     return resp.length >= 60 ? { ok: true } : { ok: false, reason: `description too short (${resp.length} chars)` };
   }
-  return normalizeProposal(parseJsonObject(resp), (task.promptContext || {}).roster)
+  return normalizeProposal(parseJsonObject(resp), (task.promptContext || {}).roster, (task.promptContext || {}).description)
     ? { ok: true } : { ok: false, reason: 'reply is not a JSON object with a usable comma-separated "prompt"' };
 }
 
@@ -168,7 +207,7 @@ function applyRegen({ task }) {
     writeFile(desc, ctx.requestId, { status: 'done', description: resp });
     return { file: path.join(desc, `${ctx.requestId}.json`), chars: resp.length };
   }
-  const proposal = normalizeProposal(parseJsonObject(resp), ctx.roster);
+  const proposal = normalizeProposal(parseJsonObject(resp), ctx.roster, ctx.description);
   if (!proposal) {
     writeFile(res, ctx.requestId, { status: 'error', error: 'the writer reply held no usable prompt' });
     return { skipped: true, reason: `${ctx.requestId}: no usable proposal` };
@@ -196,6 +235,6 @@ function register({ taskIdExistsInQueue }) {
 }
 
 module.exports = {
-  register, applyRegen, nextDescribeTask, nextWriteTask, normalizeProposal, validate, describeImplement, writeImplement,
+  register, applyRegen, nextDescribeTask, nextWriteTask, normalizeProposal, cleanNegative, checkSpecies, validate, describeImplement, writeImplement,
   DOMAIN, SOURCE_DESCRIBE, SOURCE_WRITE, PROFILE_VISION, PROFILE_WRITER,
 };

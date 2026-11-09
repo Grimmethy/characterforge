@@ -45,3 +45,26 @@ Log each exception using `logging.error()` with context (source, file, reason) t
 
 Benefits:
 Operators can now detect and debug failures via log inspection — e.g., missing files or malformed YAML — without relying on unimplemented telemetry or telemetry-aware callers. The fix is minimal, safe, and uses only available primitives.
+
+### AC-3 · Silent Exception Swallowing in `info()` Function
+Strength: Strong
+Files: server/core/images.py
+Snippet:
+```
+    try:
+        with open(os.path.join(_dir(slug), "neutral.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+    except (OSError, ValueError):
+        pass
+    return {"slug": store.slugify(slug), "updated": int(os.path.getmtime(p)), **meta}
+
+```
+
+Problem:
+The `info()` function catches `OSError` and `ValueError` exceptions when reading `neutral.json` but silently swallows them with `pass`, returning a dict that includes `updated` but lacks any indication of failure. This masks real file-system or data corruption issues — for example, if `neutral.json` is missing or corrupted, downstream code may use the returned metadata without knowing the source is invalid, leading to silent data integrity failures. The function’s contract is to return a dict with `slug` and `updated`, but the exception handling violates that by not surfacing failure.
+
+Solution:
+Replace the empty `except` block with a logging statement that includes the file path and slug, then re-raise the exception. This preserves the function’s return value on success and ensures failures are logged and propagated — preventing silent data corruption. The fix uses only stdlib `logging`, which is available in the project.
+
+Benefits:
+Once fixed, any failure to load `neutral.json` will be logged with context (slug and file path) and re-raised, ensuring downstream code either handles the error or crashes visibly — eliminating silent data integrity failures and making the system’s failure modes observable and actionable.

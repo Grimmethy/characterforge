@@ -204,7 +204,8 @@ def _weight(v):
         return 1.0
 
 
-def render(c):
+def _meta_of(c):
+    """The frontmatter dict for a character dict: the modelled keys only."""
     meta = {"name": c["name"], "answers": c.get("answers") or {},
             "weight": _weight(c.get("weight")), "default_outfit": c.get("default_outfit") or None,
             "negative_add": (c.get("negative_add") or "").strip(),
@@ -212,28 +213,148 @@ def render(c):
     for k in ("imported_from", "source_note") + META_KEYS:
         if c.get(k) not in (None, "", []):
             meta[k] = c[k]
-    front = json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
-    a = c.get("answers") or {}
-    lead = a.get("hook") or ""
+    return meta
+
+
+MODELLED_META = {"name", "answers", "weight", "default_outfit", "negative_add", "autofill", "imported_from", "source_note", *META_KEYS}
+
+
+def _kw_head(c):
     # An archetype's keywords are species-neutral and not renderable on their own, so they sit
     # under a heading PromptForge's `## Keywords` reader doesn't match: PF lists only variants.
-    head = "Base Keywords" if c.get("kind") == "archetype" else "Keywords"
+    return "Base Keywords" if c.get("kind") == "archetype" else "Keywords"
+
+
+def render(c):
+    front = json.dumps(_meta_of(c), indent=2, ensure_ascii=False) + "\n"
+    lead = (c.get("answers") or {}).get("hook") or ""
     return (f"---\n{front}---\n# {c['name']}\n\n{lead}\n\n"
-            f"## {head}\n\n{(c.get('keywords') or '').strip()}\n\n"
+            f"## {_kw_head(c)}\n\n{(c.get('keywords') or '').strip()}\n\n"
             f"## Backstory\n\n{(c.get('backstory') or '').strip()}\n")
 
 
-def save(c):
-    """Write a user character. Samples are read-only; saving one forks it by slug."""
+_HEADING = re.compile(r"^##(?!#)[ \t]*(.*?)[ \t]*$", re.M)
+_KEYWORD_TITLES = ("keywords", "base keywords")
+
+
+def _front_split(text):
+    """(raw frontmatter incl. both fences or '', frontmatter dict, raw body)."""
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            return text[:end + 4], yaml.safe_load(text[3:end]) or {}, text[end + 4:]
+    return "", {}, text
+
+
+def _chunks(body):
+    """Split a raw body at its '## ' headings: (preamble, [(title, raw chunk incl. its heading line)])."""
+    marks = list(_HEADING.finditer(body))
+    if not marks:
+        return body, []
+    return body[:marks[0].start()], [(m.group(1), body[m.start():(marks[i + 1].start() if i + 1 < len(marks) else len(body))])
+                                     for i, m in enumerate(marks)]
+
+
+def _merge(old_text, c, slug):
+    """The new file text for character dict `c` merged INTO the existing file text, plus what changed and what was carried through."""
+    front_raw, old_meta, body = _front_split(old_text)
+    old = _parse(slug, old_text, False)
+    changed, preserved = [], []
+    new_meta = _meta_of(c)
+    if _meta_of(dict(old, name=old["name"])) == new_meta:
+        front = front_raw
+    else:
+        changed.append("frontmatter")
+        extras = {k: v for k, v in old_meta.items() if k not in MODELLED_META}
+        front = "---\n" + json.dumps({**new_meta, **extras}, indent=2, ensure_ascii=False) + "\n---"
+    preserved += ["frontmatter." + k for k in old_meta if k not in MODELLED_META]
+    pre, chunks = _chunks(body)
+    if c["name"] != old["name"]:
+        changed.append("name")
+        pre = re.sub(r"^# .*$", lambda m: "# " + c["name"], pre, count=1, flags=re.M)
+    old_hook = (old["answers"].get("hook") or "").strip()
+    new_hook = ((c.get("answers") or {}).get("hook") or "").strip()
+    nm = re.search(r"^# .*$", pre, re.M)
+    old_lead = pre[nm.end():].strip() if nm else ""
+    if old_lead and old_lead != old_hook:
+        preserved.append("lead")                  # a hand-written description: never replaced by the short hook
+    elif new_hook != old_hook and nm:
+        changed.append("lead")
+        pre = pre[:nm.end()] + "\n\n" + new_hook + "\n\n"
+    want = {"backstory": (c.get("backstory") or "").strip(), "keywords": (c.get("keywords") or "").strip()}
+    seen, out = set(), []
+    for i, (title, raw) in enumerate(chunks):
+        t = title.lower()
+        key = "keywords" if t in _KEYWORD_TITLES else "backstory" if t == "backstory" else None
+        last = i == len(chunks) - 1
+        if key is None:
+            preserved.append(title)
+            out.append(raw)
+            continue
+        seen.add(key)
+        head = _kw_head(c) if key == "keywords" else "Backstory"
+        if _section(raw, title) == want[key] and title == head:
+            out.append(raw)
+            continue
+        changed.append(key)
+        out.append(f"## {head}\n\n{want[key]}\n" + ("" if last else "\n"))
+    tail = ""
+    for key in ("keywords", "backstory"):
+        if key not in seen and (key == "keywords" or want[key]):
+            changed.append(key)
+            head = _kw_head(c) if key == "keywords" else "Backstory"
+            tail += f"## {head}\n\n{want[key]}\n\n"
+    text = front + pre + "".join(out)
+    if tail:
+        text = text.rstrip("\n") + "\n\n" + tail.rstrip("\n") + "\n"
+    return text, changed, preserved
+
+
+HISTORY_KEEP = 20
+
+
+def _history(slug, old_text):
+    """Copy the file text about to be overwritten into characters/.history/ and keep the newest HISTORY_KEEP per slug."""
+    import datetime
+    d = os.path.join(USER_DIR, ".history")
+    os.makedirs(d, exist_ok=True)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    with open(os.path.join(d, f"{slug}.{stamp}.md"), "w", encoding="utf-8") as fh:
+        fh.write(old_text)
+    mine = re.compile("^" + re.escape(slug) + r"\.\d{8}T\d{12}Z\.md$")
+    for fn in sorted(f for f in os.listdir(d) if mine.match(f))[:-HISTORY_KEEP]:
+        os.remove(os.path.join(d, fn))
+
+
+def save_detail(c):
+    """Write a user character and say what happened: {slug, changed, preserved}. An existing file is MERGED into (sections and
+    frontmatter keys this store does not model are carried through verbatim, the old file is copied to .history/ first) and a save
+    that changes nothing does not touch the file. Samples are read-only; saving one forks it by slug."""
     name = (c.get("name") or (c.get("answers") or {}).get("name") or "").strip()
     slug = slugify(c.get("slug") or name)
     if not slug:
         raise ValueError("name is required")
     c = dict(c, name=name or slug)
     os.makedirs(USER_DIR, exist_ok=True)
-    with open(_path(slug), "w", encoding="utf-8") as fh:
-        fh.write(render(c))
-    return slug
+    path = _path(slug)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            old_text = fh.read()
+        text, changed, preserved = _merge(old_text, c, slug)
+        if text == old_text:
+            return {"slug": slug, "changed": [], "preserved": preserved}
+        _history(slug, old_text)
+    else:
+        text, changed, preserved = render(c), ["new"], []
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+    return {"slug": slug, "changed": changed, "preserved": preserved}
+
+
+def save(c):
+    return save_detail(c)["slug"]
 
 
 def delete(slug):

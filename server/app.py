@@ -98,10 +98,11 @@ def characters():
         prior = store.get(b.get("slug") or "") if b.get("slug") else None
         if prior and prior.get("generated"):
             return jsonify({"error": "generated variant: edit its archetype instead"}), 409
-        slug = store.save(b)
+        result = store.save_detail(b)
+        slug = result["slug"]
         if b.get("kind") == "archetype":
             archetypes.sync(slug)
-        return jsonify({"slug": slug})
+        return jsonify(result)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 

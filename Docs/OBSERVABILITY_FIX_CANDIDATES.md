@@ -68,3 +68,26 @@ Replace the empty `except` block with a logging statement that includes the file
 
 Benefits:
 Once fixed, any failure to load `neutral.json` will be logged with context (slug and file path) and re-raised, ensuring downstream code either handles the error or crashes visibly — eliminating silent data integrity failures and making the system’s failure modes observable and actionable.
+
+### AC-4 · Silent Exception Without Logging
+Strength: Strong
+Files: server/core/importer.py
+Snippet:
+```
+    for source, d, exts, parse in plan:
+        try:
+            files = sorted(f for f in os.listdir(d) if f.endswith(exts) and not f.startswith("_"))
+        except OSError as e:
+            report.append({"source": source, "file": d, "action": "error", "reason": f"cannot read directory: {e}"})
+            continue
+        for fn in files:
+```
+
+Problem:  
+The inner `except (OSError, yaml.YAMLError) as e:` block silently appends a report entry and continues without logging the exception. While the outer `except OSError as e:` logs and appends, the inner block’s silence breaks observability hygiene — the exception is not recorded in logs, making it invisible to monitoring or debugging. The function’s contract returns a report list, but that does not mean exceptions are silently ignored — a real-world caller might rely on the exception being raised to trigger a failure state. Since there is no metrics system, re-raising is not viable, but logging the exception with context is necessary to surface the error.
+
+Solution:  
+Add a `logging.error` call inside the inner `except` block, using the same context as the report entry: `source`, `file`, and `reason`. Do not re-raise, because the function’s contract is to collect errors, not to abort — re-raising would break that contract. The fix is narrow-scope: only log the exception, preserving the existing behavior.
+
+Benefits:  
+Once fixed, the exception is logged with sufficient context to identify the source, file, and reason — enabling observability without breaking the function’s contract. A human can now see the error in logs, and the report remains available for caller consumption. No metrics or telemetry are added, as the project has none — the fix uses only stdlib logging, which is already present.

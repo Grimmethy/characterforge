@@ -103,9 +103,9 @@ def delete(slug):
 
 
 def renderable(slug):
-    """Variants and plain characters render; archetypes (species-neutral) do not."""
+    """Variants and plain characters render; archetypes (species-neutral) and squads do not."""
     c = store.get(slug)
-    return bool(c and c.get("kind") != "archetype" and (c.get("keywords") or "").strip())
+    return bool(c and c.get("kind") not in ("archetype", "squad") and (c.get("keywords") or "").strip())
 
 
 def _outfit(slug):

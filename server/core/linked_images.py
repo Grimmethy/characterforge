@@ -14,6 +14,7 @@ is asked for. Routes and the link-target descriptor are built on top of this mod
 
 import json
 import os
+import random
 import re
 import shutil
 import time
@@ -279,6 +280,34 @@ def remove(slug, image_id):
     os.remove(os.path.join(d, rec["file"]))
     os.remove(os.path.join(d, _jname(rec)))
     return image_id
+
+
+def random_image(group_slug, role=None, seed=None):
+    """One linked image of a group entry's role (default neutral-reference), chosen at random (seed makes it repeatable).
+
+    Returns the record plus its picture URL. NotFound when the entry is not a group or has none of that role."""
+    c = _entry(group_slug)
+    if c.get("kind") != "group":
+        raise NotFound("not a group")
+    role = _check_choice(role or "neutral-reference", roles(), "role")
+    pool = sorted((r for _, r in _scan(_dir(group_slug)) if r.get("role") == role), key=lambda r: r["file"])
+    if not pool:
+        raise NotFound("no images")
+    rec = dict(random.Random(seed).choice(pool))
+    rec["url"] = "/api/characters/%s/images/%s/file" % (store.slugify(group_slug), rec["id"])
+    return rec
+
+
+def group_fallback(c, seed=None):
+    """For a character with a group link: a random neutral-reference image of that group as {group, url, id}, else None."""
+    link = c.get("group")
+    if not link:
+        return None
+    try:
+        rec = random_image(link, None, seed)
+    except (NotFound, ValidationError):
+        return None
+    return {"group": store.slugify(link), "url": rec["url"], "id": rec["id"]}
 
 
 def file_path(slug, image_id):

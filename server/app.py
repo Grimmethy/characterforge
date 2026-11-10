@@ -181,6 +181,10 @@ def character(slug):
     if c:
         c["image"] = images.updated(slug)  # mtime of its neutral reference image, 0 = none
         c["primaryImage"] = linked_images.primary_image(slug)
+        if request.args.get("fallback") == "group" and not c["primaryImage"]:  # only on request: the plain payload keeps the gap visible
+            fb = linked_images.group_fallback(c, _seed())
+            if fb:
+                c["primaryImage"], c["fromGroup"] = fb["url"], fb["group"]
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 
@@ -200,11 +204,47 @@ def character_image(slug):
     if request.method == "DELETE":
         return jsonify({"deleted": images.delete(slug)})
     p = images.path(slug)
+    from_group = None
+    if not p and request.args.get("fallback") == "group":
+        fb = linked_images.group_fallback(store.get(slug) or {}, _seed())
+        if fb:
+            p, from_group = linked_images.file_path(fb["group"], fb["id"]), fb["group"]
     if not p:
         return jsonify({"error": "no image"}), 404
     resp = send_file(p, mimetype=images.mimetype(p))
+    if from_group:
+        resp.headers["X-From-Group"] = from_group
     resp.headers["Cache-Control"] = "no-cache"  # the UI busts with ?v=<updated>; never serve a stale reference
     return resp
+
+
+def _seed(strict=False):
+    """?seed=<int> (repeatable random picks); None when absent; a non-integer is ValueError when strict, else ignored."""
+    raw = request.args.get("seed")
+    try:
+        return int(raw) if raw not in (None, "") else None
+    except ValueError:
+        if strict:
+            raise
+        return None
+
+
+@app.route("/api/groups/<slug>/image/random")
+def group_random_image(slug):
+    try:
+        return jsonify(linked_images.random_image(slug, request.args.get("role"), _seed(strict=True)))
+    except ValueError:  # includes linked_images.ValidationError and a non-integer seed
+        return jsonify({"error": "role must be a known role and seed an integer"}), 400
+    except linked_images.NotFound as e:
+        return jsonify({"error": str(e)}), 404
+
+
+@app.route("/api/groups/<slug>/members")
+def group_members(slug):
+    g = store.get(slug)
+    if not g or g.get("kind") != "group":
+        return jsonify({"error": "not a group"}), 404
+    return jsonify({"slug": store.slugify(slug), "members": store.members_of(slug)})
 
 
 def _linked_error(e):

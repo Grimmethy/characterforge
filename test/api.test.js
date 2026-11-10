@@ -59,3 +59,14 @@ test('app.js never calls fetch directly: every request goes through the tested h
   const direct = src.split('\n').filter((l) => /\bfetch\s*\(/.test(l) && !l.includes('makeApi(fetch)'));
   assert.deepStrictEqual(direct, []);
 });
+
+test('a FormData body is sent as multipart: POST, no JSON header, the form passed through untouched', async () => {
+  const { calls, api } = fake(201, { file: 'pose-01.png' });
+  const fd = new FormData();
+  fd.append('role', 'pose');
+  const out = await api('/api/characters/x/images', { body: fd });
+  assert.deepStrictEqual(out, { file: 'pose-01.png' });
+  assert.strictEqual(calls[0].init.method, 'POST');
+  assert.strictEqual(calls[0].init.body, fd);
+  assert.strictEqual(calls[0].init.headers, undefined);
+});

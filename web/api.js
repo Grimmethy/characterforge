@@ -15,6 +15,9 @@ function makeApi(fetchFn) {
       // A file upload: send the bytes as they are, typed by the file (never JSON-encode a Blob).
       init.method = opts.method || 'PUT';
       init.headers = { 'Content-Type': opts.body.type || 'application/octet-stream', ...(opts.headers || {}) };
+    } else if (typeof FormData !== 'undefined' && opts.body instanceof FormData) {
+      // A multipart form (a file plus fields): the browser sets the boundary header itself, so none is added.
+      init.method = opts.method || 'POST';
     } else if (opts.body !== undefined) {
       init.method = opts.method || 'POST';
       init.headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };

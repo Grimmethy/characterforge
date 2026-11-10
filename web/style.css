@@ -39,3 +39,5 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 
 .lsec{margin:6px 0;border:1px solid var(--line);border-radius:6px;padding:4px 8px}.lsec>summary{cursor:pointer;font-weight:600}.lstrip{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .pmark{display:inline-block;font-size:10px;font-weight:600;color:#fff;background:var(--acc);border-radius:8px;padding:0 6px;margin:2px 0}.lstrip figure{position:relative}.lstrip .star{font-size:14px;line-height:1}
+
+.tools{margin:6px 0}.tools>summary{cursor:pointer;font-weight:600;font-size:13px;padding:2px 0}#genMissing{margin:6px 0 6px 0}

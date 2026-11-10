@@ -7,5 +7,8 @@
   "height": 1152,
   "expression": "flat",
   "setting": "plain pale parchment background, full body, standing, facing viewer, neutral pose, simple background",
-  "negative": "vibrant neon, glossy, 3d render, cel shading, sharp digital lineart, high contrast, oversaturated, text, calligraphy, seal, stamp, multiple views, cropped, nude, naked, nsfw, topless, underwear, blood, bleeding"
+  "negative": "vibrant neon, glossy, 3d render, cel shading, sharp digital lineart, high contrast, oversaturated, text, calligraphy, seal, stamp, multiple views, cropped, nude, naked, nsfw, topless, underwear, blood, bleeding",
+  "steps": 8,
+  "sampler": "euler",
+  "licence_note": ""
 }

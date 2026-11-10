@@ -91,3 +91,26 @@ Add a `logging.error` call inside the inner `except` block, using the same conte
 
 Benefits:  
 Once fixed, the exception is logged with sufficient context to identify the source, file, and reason — enabling observability without breaking the function’s contract. A human can now see the error in logs, and the report remains available for caller consumption. No metrics or telemetry are added, as the project has none — the fix uses only stdlib logging, which is already present.
+
+### AC-5 · Fix Heartbeat and Error Logging in Long-Running Job Loop
+Strength: Strong
+Files: server/core/images.py
+Snippet:
+```
+        pid = j.get("job_id") or j.get("id")
+        if not pid:
+            raise RuntimeError(j.get("error") or "PromptForge did not accept the job")
+        while True:
+            s = json.loads(_fetch("/api/job/" + pid))
+            if s.get("status") == "done":
+                break
+```
+
+Problem:
+The loop in `_run` lacks any heartbeat or health-check signal and silently swallows errors during `time.sleep(3)` or `json.loads(_fetch(...))`. Since the project has no metrics system, the only way to surface failures is through logging — but no error logging or heartbeat is present. This means the job will appear “hung” or “lost” without any alert or log, especially since it’s long-running.
+
+Solution:
+Add a heartbeat log every 30 seconds to indicate the job is still running, and log any unhandled exception during the loop to stderr with context, then re-raise it. This ensures observability without requiring metrics, and allows operators to detect and act on failures.
+
+Benefits:
+With this fix, the job’s status becomes observable — operators can see when it’s stuck or failed, and errors will surface in logs, preventing silent failures. The heartbeat also helps diagnose network or API issues during long waits.

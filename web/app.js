@@ -13,7 +13,7 @@ function buildForm() {
   document.querySelectorAll('button[data-sec]').forEach((b) => b.onclick = (e) => { e.preventDefault(); draft(b.dataset.sec, b); });
 }
 
-const thumb = (c) => c.image ? `<img class="thumb" loading="lazy" src="/api/characters/${encodeURIComponent(c.slug)}/image?v=${c.image}">` : '<span class="nothumb"></span>';
+const thumb = (c) => thumbSrc(c) ? `<img class="thumb" loading="lazy" src="${thumbSrc(c)}">` : '<span class="nothumb"></span>'; // linked-sections.js: primaryImage, else the plain placeholder
 const FILTERS = ['kind', 'species', 'faction', 'role', 'project', 'status', 'form', 'tags'];
 let FORMS = [], orderDir = 'asc';
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
@@ -289,10 +289,38 @@ async function showLinked(c) {
   try { recs = (await api(`/api/characters/${encodeURIComponent(slug)}/images`)).images; } catch (e) { box.hidden = true; return; }
   if (!cur || cur.slug !== slug) return;  // another entry was opened while this loaded
   linkRecs = recs;
-  $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - other forges add them with Assign to...)';
-  $('linkstrip').innerHTML = recs.map((r) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"><img src="${linkBase()}/${esc(r.id)}/file" alt="">${esc(r.role)}${r.tag ? ' . ' + esc(r.tag) : ''}<br><span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span></figure>`).join('');
-  document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = () => openLinked(f.dataset.id));
+  const t = await linkTarget(), ro = !!c.sample;
+  $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - add a file to a role below, or use Assign to... in another forge)';
+  const fig = (r, full) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"><img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to history">Replace</button>` : ''}`}</figure>`;
+  $('linkstrip').innerHTML = buildSections(t.categories || t.roles.map((id) => ({id, label: id})), recs, t.max_per_role || 10).map((s) =>
+    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r) => fig(r, s.full)).join('') || '<span class="muted">none yet</span>'}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
+  document.querySelectorAll('#linkstrip details').forEach((d) => d.addEventListener('toggle', () => { d.open ? openRoles.add(d.dataset.role) : openRoles.delete(d.dataset.role); }));
+  document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = (e) => { if (!e.target.closest('button')) openLinked(f.dataset.id); });
+  document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
+  document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
+  document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
 }
+const openRoles = new Set([DEFAULT_OPEN_ROLE]);
+async function starLinked(id, on) {
+  if (!cur || !cur.slug || cur.sample) return;
+  try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {primary: on}}); } catch (err) { return alert('Star failed: ' + err.message); }
+  await showLinked(cur); refresh(false);  // the sidebar thumbnail follows primaryImage
+}
+let pending = null;  // {role, replace}: what the next chosen file is for
+function pickFile(role, replaceId) { pending = {role, replace: replaceId}; $('linkFile').value = ''; $('linkFile').click(); }
+$('linkFile').onchange = async () => {
+  const f = $('linkFile').files[0];
+  if (!f || !pending || !cur || !cur.slug || cur.sample) return;
+  const {role, replace} = pending, old = linkRecs.find((r) => r.id === replace);
+  const fd = new FormData();
+  fd.append('image', f);
+  for (const [k, v] of uploadFields(role, replace)) fd.append(k, v);
+  let j;
+  try { j = await api(linkBase(), {body: fd}); } catch (err) { $('linkmsg').textContent = /full/.test(err.message) ? `${role} is full (10/10): use Replace on one of its pictures.` : 'Upload failed: ' + err.message; return; }
+  openRoles.add(role);
+  $('linkmsg').textContent = old ? replaceMessage(old, j) : `Added ${j.file}.`;
+  await showLinked(cur); refresh(false);
+};
 async function openLinked(id) {
   const r = linkRecs.find((x) => x.id === id), t = await linkTarget(), ro = !!(cur && cur.sample);
   if (!r) return;

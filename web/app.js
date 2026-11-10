@@ -87,6 +87,7 @@ async function openDraft(slug) {
 async function showImage(c) {
   const box = $('imgbox'), slug = c.slug;
   box.hidden = !slug || !!c.draft;
+  showLinked(box.hidden || c.kind === 'archetype' ? null : c);
   if (box.hidden) return;
   const isArch = c.kind === 'archetype';
   const has = !isArch && !!c.image;
@@ -255,3 +256,47 @@ Promise.all([api('/api/questions'), api('/api/forms')]).then(([q, f]) => {
   $('formBoxes').innerHTML = f.map((x) => `<label><input type="checkbox" value="${esc(x.id)}"> ${esc(x.name)}</label>`).join('');
   refresh();
 });
+
+// ---- linked images: extra pictures attached to this entry (other forges, other roles) ----
+let linkMeta = null, linkRecs = [];
+async function linkTarget() { return linkMeta || (linkMeta = await api('/api/link-target')); }
+function linkBase() { return `/api/characters/${encodeURIComponent(cur.slug)}/images`; }
+async function showLinked(c) {
+  const box = $('linkbox');
+  $('linkform').hidden = true;
+  box.hidden = !c;
+  if (!c) return;
+  const slug = c.slug;
+  let recs;
+  try { recs = (await api(`/api/characters/${encodeURIComponent(slug)}/images`)).images; } catch (e) { box.hidden = true; return; }
+  if (!cur || cur.slug !== slug) return;  // another entry was opened while this loaded
+  linkRecs = recs;
+  $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - other forges add them with Assign to...)';
+  $('linkstrip').innerHTML = recs.map((r) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"><img src="${linkBase()}/${esc(r.id)}/file" alt="">${esc(r.role)}${r.tag ? ' . ' + esc(r.tag) : ''}<br><span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span></figure>`).join('');
+  document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = () => openLinked(f.dataset.id));
+}
+async function openLinked(id) {
+  const r = linkRecs.find((x) => x.id === id), t = await linkTarget(), ro = !!(cur && cur.sample);
+  if (!r) return;
+  document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.toggle('on', f.dataset.id === id));
+  const opts = (list, v) => list.map((x) => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  $('linkRole').innerHTML = opts(t.roles, r.role); $('linkVerdict').innerHTML = opts(t.verdicts, r.verdict);
+  $('linkTag').value = r.tag || ''; $('linkNote').value = r.note || '';
+  $('linkbig').src = `${linkBase()}/${r.id}/file`;
+  $('linkSource').textContent = r.source && r.source.file ? `from ${r.source.forge || 'a forge'}: ${r.source.file}` : '';
+  ['linkRole', 'linkVerdict', 'linkTag', 'linkNote'].forEach((k) => { $(k).disabled = ro; });
+  $('linkSave').hidden = ro; $('linkDel').hidden = ro;
+  $('linkform').dataset.id = id; $('linkform').hidden = false;
+}
+$('linkform').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!cur || !cur.slug || cur.sample) return;
+  try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'PATCH', body: {role: $('linkRole').value, tag: $('linkTag').value, note: $('linkNote').value, verdict: $('linkVerdict').value}}); } catch (err) { return alert('Save failed: ' + err.message); }
+  await showLinked(cur);
+};
+$('linkDel').onclick = async () => {
+  if (!cur || !cur.slug || cur.sample || !confirm('Remove this linked image? Only this linked copy is removed; the neutral image and the source picture are not touched.')) return;
+  try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'DELETE'}); } catch (err) { return alert('Remove failed: ' + err.message); }
+  await showLinked(cur);
+};
+$('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };

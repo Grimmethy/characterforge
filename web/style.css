@@ -30,3 +30,9 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 .imgbox .ph{width:180px;height:232px;border-radius:6px;background:var(--line);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;text-align:center;padding:8px}
 .imgside{flex:1}.imgside button{margin:4px 6px 4px 0}#imgVariants{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 #imgVariants figure{margin:0;font-size:11px;color:var(--mut);text-align:center;cursor:pointer}#imgVariants img,#imgVariants .ph2{width:90px;height:116px;object-fit:cover;border-radius:5px;background:var(--line);display:block}
+.linkbox{margin-bottom:12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.linkhead{font-weight:600;margin-bottom:6px}
+#linkstrip{display:flex;gap:8px;flex-wrap:wrap}#linkstrip figure{margin:0;width:96px;font-size:11px;color:var(--mut);text-align:center;cursor:pointer}
+#linkstrip img{width:96px;height:124px;object-fit:cover;border-radius:5px;background:var(--line);display:block}#linkstrip figure.on img{outline:2px solid var(--acc)}
+.vbadge{display:inline-block;font-size:10px;color:#fff;border-radius:8px;padding:0 6px;margin-top:2px}.vbadge.approved{background:#2e9d57}.vbadge.rejected{background:#c0392b}.vbadge.needs-work{background:#d68910}
+#linkform{display:flex;gap:14px;margin-top:10px}#linkform[hidden]{display:none}#linkbig{width:260px;max-height:340px;object-fit:contain;border-radius:6px;background:var(--line)}
+.linkfields{flex:1}.linkfields label{display:block;color:var(--mut);font-size:12px;margin:4px 0}

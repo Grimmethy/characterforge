@@ -42,6 +42,23 @@
         <div id="imgVariants"></div>
       </div>
     </div>
+    <div id="linkbox" class="linkbox" hidden>
+      <div class="linkhead">Linked images <span class="muted" id="linkinfo"></span></div>
+      <div id="linkstrip"></div>
+      <form id="linkform" hidden>
+        <img id="linkbig" alt="">
+        <div class="linkfields">
+          <label>Role <select id="linkRole"></select></label>
+          <label>Tag <input id="linkTag" maxlength="120"></label>
+          <label>Verdict <select id="linkVerdict"></select></label>
+          <label>Note <textarea id="linkNote" rows="2"></textarea></label>
+          <div class="muted" id="linkSource"></div>
+          <button type="submit" class="small" id="linkSave">Save</button>
+          <button type="button" class="small" id="linkDel">Remove</button>
+          <button type="button" class="small" id="linkClose">Close</button>
+        </div>
+      </form>
+    </div>
     <details open class="seedbox"><summary>Interview</summary>
       <textarea id="seed" rows="3" placeholder="Seed idea, e.g. 'a grumpy dwarf lighthouse keeper who secretly writes love poems'"></textarea>
       <button id="draftAll">Draft all empty answers</button>

@@ -142,3 +142,21 @@ class RenderProfiles(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShippedProfiles(unittest.TestCase):
+    """Every profile shipped under data/render-profiles loads on top of neutral and says which model licence applies."""
+
+    def test_shipped_profiles_load_and_sgc_mascots_names_its_licence(self):
+        shipped = os.path.join(os.path.dirname(__file__), "..", "data", "render-profiles")
+        saved = images.PROFILES_DIR
+        images.PROFILES_DIR = shipped
+        try:
+            for n in images.profile_names():
+                self.assertTrue(images.load_profile(n)["style"], n)
+            p = images.load_profile("sgc-mascots")
+            self.assertEqual(p["model"], "novaFurryXL_ilV140.safetensors")
+            self.assertIn("selling", p["licence_note"])
+            self.assertEqual(images.profile_name({"project": "sgc-mascots"}), "sgc-mascots")
+        finally:
+            images.PROFILES_DIR = saved

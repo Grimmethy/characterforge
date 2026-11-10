@@ -96,6 +96,7 @@ async function showImage(c) {
     : has ? `<img class="main" src="/api/characters/${encodeURIComponent(slug)}/image?v=${Date.now()}">` : '<div class="ph">No neutral image yet</div>';
   $('imgGen').hidden = isArch || c.kind === 'group' || c.sample; $('imgUp').hidden = isArch || c.sample; $('imgDel').hidden = !has || c.sample;
   $('imgGen').textContent = has ? 'Regenerate neutral image' : 'Generate neutral image';
+  $('imgProfile').textContent = c.render_profile_error ? 'Render profile problem: ' + c.render_profile_error : c.render_profile_effective ? 'Render profile: ' + c.render_profile_effective : '';
   $('imginfo').textContent = isArch ? 'Generated variants' : has ? 'Neutral reference (flat expression, plain background)' : (c.sample ? 'Samples are read-only: save a copy to add an image.' : 'Standing, facing the viewer, flat expression, plain background.');
   $('imgVariants').innerHTML = '';
   if (isArch) {

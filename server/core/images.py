@@ -17,6 +17,7 @@ import os
 import threading
 import time
 import urllib.request
+import re
 import uuid
 
 from . import store
@@ -25,6 +26,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 IMAGES_DIR = os.environ.get("CHARACTERFORGE_IMAGES_DIR") or os.path.join(ROOT, "images")
 PF_URL = (os.environ.get("PROMPTFORGE_URL") or "http://localhost:7430").rstrip("/")
 CONFIG_PATH = os.path.join(ROOT, "data", "neutral.json")
+PROFILES_DIR = os.environ.get("CHARACTERFORGE_PROFILES_DIR") or os.path.join(ROOT, "data", "render-profiles")
+DEFAULT_PROFILE = "neutral"
+_PROFILE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 EXTS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 MAX_BYTES = 12 * 1024 * 1024
 
@@ -35,6 +39,68 @@ _lock = threading.Lock()
 def config():
     with open(CONFIG_PATH, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def _profile_path(name):
+    return CONFIG_PATH if name == DEFAULT_PROFILE else os.path.join(PROFILES_DIR, name + ".json")
+
+
+def profile_names():
+    """Every render profile name: the default neutral one plus each data/render-profiles/<name>.json."""
+    try:
+        files = sorted(f[:-5] for f in os.listdir(PROFILES_DIR) if f.endswith(".json") and _PROFILE_NAME.match(f[:-5]))
+    except OSError:
+        files = []
+    return [DEFAULT_PROFILE] + [f for f in files if f != DEFAULT_PROFILE]
+
+
+def profile_name(c):
+    """The render profile a character uses: its explicit `render_profile` (an unknown name raises ValueError), else the profile named like its
+    `project` when such a file exists, else neutral (existing characters are unchanged)."""
+    c = c or {}
+    explicit = str(c.get("render_profile") or "").strip().lower()
+    if explicit:
+        if not _PROFILE_NAME.match(explicit) or explicit not in profile_names():
+            raise ValueError("unknown render profile %r (known: %s)" % (explicit, ", ".join(profile_names())))
+        return explicit
+    project = str(c.get("project") or "").strip().lower()
+    return project if project and project != DEFAULT_PROFILE and project in profile_names() else DEFAULT_PROFILE
+
+
+def load_profile(name):
+    """A profile's settings: neutral.json's fields overlaid with the profile's own (so a profile may set only what differs). `negative_prompt` is
+    accepted as an alias of `negative`. An unreadable profile file raises ValueError."""
+    base = config()
+    if name == DEFAULT_PROFILE:
+        return base
+    try:
+        with open(_profile_path(name), encoding="utf-8") as fh:
+            own = json.load(fh)
+    except (OSError, ValueError):
+        raise ValueError("render profile %r cannot be read" % name) from None
+    if not isinstance(own, dict):
+        raise ValueError("render profile %r must be a JSON object" % name)
+    if "negative_prompt" in own and "negative" not in own:
+        own["negative"] = own.pop("negative_prompt")
+    return {**base, **own}
+
+
+def profiles():
+    """Summaries for GET /api/render-profiles: [{name, default, model, style, cfg, steps, licence_note}]."""
+    out = []
+    for n in profile_names():
+        try:
+            p = load_profile(n)
+        except ValueError:
+            continue
+        out.append({"name": n, "default": n == DEFAULT_PROFILE, "model": p.get("model") or "", "style": p.get("style"), "cfg": p.get("cfg"),
+                    "steps": p.get("steps"), "licence_note": p.get("licence_note") or ""})
+    return out
+
+
+def _resolve(slug):
+    name = profile_name(store.get(slug) or {})
+    return name, load_profile(name)
 
 
 def _dir(slug):
@@ -118,15 +184,19 @@ def _outfit(slug):
 
 
 def spec_for(slug, seed=None):
-    cfg = config()
+    name, cfg = _resolve(slug)
     c = store.get(slug) or {}
-    return {"characters": [{"source": "preset", "name": slug, "expression": cfg.get("expression", "flat"),
+    spec = {"characters": [{"source": "preset", "name": slug, "expression": cfg.get("expression", "flat"),
                             "weight": 1, "outfit": _outfit(slug), "colors": {},
                             "text": (c.get("neutral_text") or "").strip()}],
             "theme": "none", "style": cfg["style"], "setting": cfg["setting"], "model": cfg.get("model"),
             "seed": int(seed if seed is not None else cfg.get("seed", 1)), "cfg": cfg.get("cfg", 4.5),
             "negative": ", ".join(x for x in (cfg.get("negative", ""), (c.get("neutral_negative") or "").strip()) if x), "width": cfg.get("width", 896), "height": cfg.get("height", 1152),
             "batch": 1}
+    for k in ("steps", "sampler"):                                    # PromptForge's own defaults apply when a profile does not set them
+        if cfg.get(k):
+            spec[k] = cfg[k]
+    return spec
 
 
 def _post(p, body=None, timeout=60):
@@ -161,9 +231,11 @@ def _run(jid, slug, seed):
         name = (s.get("images") or [None])[0]
         if not name:
             raise RuntimeError("PromptForge returned no image")
+        pname, pcfg = _resolve(slug)
         meta = {"source": "promptforge", "seed": s.get("seed", spec["seed"]), "style": spec["style"],
                 "model": spec.get("model") or s.get("model"), "prompt": (s.get("prompt_used") or {}).get("positive"),
-                "gallery_file": name}
+                "gallery_file": name, "render_profile": pname, "licence_note": pcfg.get("licence_note") or "",
+                "steps": spec.get("steps"), "cfg": spec.get("cfg")}
         save_bytes(slug, _fetch("/api/image/" + name), os.path.splitext(name)[1] or ".png", meta)
         job.update(status="done", image=info(slug))
     except Exception as e:  # network, PromptForge down, ComfyUI down...
@@ -174,6 +246,7 @@ def generate(slug, seed=None):
     """Start a background neutral render; returns a job id for `job()`."""
     if not renderable(slug):
         raise ValueError("this character has no renderable keywords (archetypes render through their variants)")
+    _resolve(slug)                                                  # an unknown explicit render profile is refused now, not inside the background job
     jid = uuid.uuid4().hex[:10]
     with _lock:
         _jobs[jid] = {"id": jid, "slug": store.slugify(slug), "status": "running", "started": int(time.time())}

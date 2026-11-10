@@ -185,6 +185,10 @@ def character(slug):
             fb = linked_images.group_fallback(c, _seed())
             if fb:
                 c["primaryImage"], c["fromGroup"] = fb["url"], fb["group"]
+        try:
+            c["render_profile_effective"] = images.profile_name(c)   # the profile its neutral image will be rendered with
+        except ValueError as e:
+            c["render_profile_effective"], c["render_profile_error"] = None, str(e)
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 
@@ -328,6 +332,12 @@ def character_image_generate(slug):
         return jsonify({"job_id": images.generate(slug, b.get("seed"))})
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/render-profiles")
+def render_profiles():
+    """GET /api/render-profiles - the render profiles a character can use for its neutral image (data/render-profiles/<name>.json, plus neutral)."""
+    return jsonify({"default": images.DEFAULT_PROFILE, "profiles": images.profiles()})
 
 
 @app.route("/api/images/generate-missing", methods=["POST"])

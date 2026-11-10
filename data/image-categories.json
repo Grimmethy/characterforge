@@ -1,0 +1,10 @@
+[
+  {"id": "neutral-reference", "label": "Neutral reference", "order": 1},
+  {"id": "pose", "label": "Pose", "order": 2},
+  {"id": "action", "label": "Action", "order": 3},
+  {"id": "expression", "label": "Expression", "order": 4},
+  {"id": "outfit", "label": "Outfit", "order": 5},
+  {"id": "cameo-variant", "label": "Cameo variant", "order": 6},
+  {"id": "storyboard-still", "label": "Storyboard still", "order": 7},
+  {"id": "other", "label": "Other", "order": 8}
+]

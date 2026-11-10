@@ -54,7 +54,7 @@ class StoreTests(Base):
     def test_add_then_list_newest_first_with_record_fields(self):
         a = L.add(SLUG, PNG, ".png", "outfit", "t1", "n1", "approved", {"seed": 1}, {"forge": "promptforge", "file": "a_0.png"})
         b = L.add(SLUG, PNG, ".png", "other")
-        self.assertEqual(sorted(a), ["file", "id", "linkedAt", "note", "provenance", "role", "source", "tag", "verdict"])
+        self.assertEqual(sorted(a), ["file", "id", "linkedAt", "note", "parts", "primary", "provenance", "role", "source", "tag", "verdict"])
         self.assertRegex(a["id"], r"^[0-9a-f]{12}$")
         self.assertEqual((a["role"], a["verdict"], a["provenance"], a["source"]["forge"]), ("outfit", "approved", {"seed": 1}, "promptforge"))
         self.assertEqual(b["verdict"], "needs-work")
@@ -156,7 +156,7 @@ class RouteTests(Base):
     def test_link_target_descriptor(self):
         d = self.c.get("/api/link-target").json
         self.assertEqual((d["forge"], d["label"], d["entries_path"], d["images_path"]), ("characterforge", "CharacterForge", "/api/characters", "/api/characters/{slug}/images"))
-        self.assertEqual((tuple(d["roles"]), tuple(d["verdicts"])), (L.ROLES, L.VERDICTS))
+        self.assertEqual((tuple(d["roles"]), tuple(d["verdicts"])), (L.roles(), L.VERDICTS))
 
 
 if __name__ == "__main__":

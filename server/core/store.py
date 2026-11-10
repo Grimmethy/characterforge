@@ -102,6 +102,12 @@ def _image_stamp(slug):
     return images.updated(slug)
 
 
+def _primary_image(slug):
+    """URL of the entry's primary picture or None; lazy import: linked_images imports this module."""
+    from . import linked_images
+    return linked_images.primary_image(slug)
+
+
 def _summary(slug, c, sample, path):
     kind = c.get("kind") or "character"
     return {"slug": slug, "name": c["name"], "sample": sample, "hook": (c["answers"].get("hook") or ""),
@@ -111,7 +117,7 @@ def _summary(slug, c, sample, path):
             "project": str(c.get("project") or "").lower(), "status": str(c.get("status") or "").lower(),
             "tags": _tags(c.get("tags")), "form": c.get("form") or "", "archetype": c.get("archetype") or "",
             "generated": bool(c.get("generated")), "updated": int(os.path.getmtime(path)),
-            "image": _image_stamp(slug),
+            "image": _image_stamp(slug), "primaryImage": _primary_image(slug),
             "_text": " ".join([c["name"], c["answers"].get("hook") or "", c["keywords"],
                                str(c.get("role") or ""), str(c.get("faction") or "")]).lower()}
 

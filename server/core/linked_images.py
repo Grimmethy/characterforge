@@ -1,11 +1,13 @@
 """Linked images per entry: extra pictures attached to a character, kept apart from its neutral reference image.
 
 Storage (inside images.IMAGES_DIR, resolved at call time):
-  images/<slug>/linked/<id>.<ext>   the picture
-  images/<slug>/linked/<id>.json    its record
+  images/<slug>/linked/<role>-<NN>.<ext>   the picture (NN = lowest free 01..10 for that role)
+  images/<slug>/linked/<role>-<NN>.json     its record (older records are <id>.<ext> / <id>.json and keep working)
+  images/<slug>/linked/.history/            pictures and records replaced by a newer one (never deleted)
 
-A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt}; id is
-12 lowercase hex chars. Nothing here reads, writes or deletes the neutral reference files, and no
+A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, parts}; id is
+12 lowercase hex chars and lives inside the record. Roles come from data/image-categories.json (at most
+MAX_PER_ROLE linked images per role). parts is reserved for the future character creator and stored verbatim. Nothing here reads, writes or deletes the neutral reference files, and no
 function deletes anything it did not create: remove() deletes exactly the one picture and record it
 is asked for. Routes and the link-target descriptor are built on top of this module elsewhere.
 """
@@ -13,15 +15,29 @@ is asked for. Routes and the link-target descriptor are built on top of this mod
 import json
 import os
 import re
+import shutil
 import time
 import uuid
 
 from . import images, store
 
-ROLES = ("neutral-reference", "outfit", "cameo-variant", "storyboard-still", "expression", "other")
+CATEGORIES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "image-categories.json")
 VERDICTS = ("approved", "rejected", "needs-work")
-EDITABLE = ("role", "tag", "note", "verdict")
+EDITABLE = ("role", "tag", "note", "verdict", "primary", "parts")
+MAX_PER_ROLE = 10
+HISTORY = ".history"
 _ID_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+def categories():
+    """[{id, label, order}] from data/image-categories.json, ordered; read at call time so a new role needs no code change."""
+    with open(CATEGORIES_PATH, encoding="utf-8") as fh:
+        cats = json.load(fh)
+    return sorted(cats, key=lambda c: (c.get("order", 0), c["id"]))
+
+
+def roles():
+    return tuple(c["id"] for c in categories())
 
 
 class ValidationError(ValueError):
@@ -30,6 +46,14 @@ class ValidationError(ValueError):
 
 class NotFound(LookupError):
     """Unknown character, or no linked image with that id."""
+
+
+class RoleFull(ValidationError):
+    """The role already holds MAX_PER_ROLE linked images; entries lists them so one can be replaced."""
+
+    def __init__(self, role, entries):
+        super().__init__("role full: %s already has %d linked images" % (role, len(entries)))
+        self.role, self.entries = role, entries
 
 
 class ReadOnlyEntry(PermissionError):
@@ -75,60 +99,133 @@ def _text(value, name):
     return value
 
 
-def _read(d, image_id):
+def _load(d, jname):
     try:
-        with open(os.path.join(d, image_id + ".json"), encoding="utf-8") as fh:
+        with open(os.path.join(d, jname), encoding="utf-8") as fh:
             rec = json.load(fh)
     except (OSError, ValueError):
         return None
     name = str(rec.get("file", "")) if isinstance(rec, dict) else ""
     if not name or os.path.basename(name) != name or not os.path.isfile(os.path.join(d, name)):
         return None
+    if not _ID_RE.match(str(rec.get("id", ""))):
+        return None
+    rec.setdefault("primary", False)
+    rec.setdefault("parts", [])
     return rec
 
 
+def _scan(d):
+    """[(json file name, record)] for every readable record directly in d (not .history)."""
+    if not os.path.isdir(d):
+        return []
+    out = []
+    for name in sorted(os.listdir(d)):
+        if name.endswith(".json"):
+            rec = _load(d, name)
+            if rec:
+                out.append((name, rec))
+    return out
+
+
+def _read(d, image_id):
+    for _, rec in _scan(d):
+        if rec["id"] == image_id:
+            return rec
+    return None
+
+
+def _jname(rec):
+    return os.path.splitext(rec["file"])[0] + ".json"
+
+
 def _write(d, rec):
-    with open(os.path.join(d, rec["id"] + ".json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(d, _jname(rec)), "w", encoding="utf-8") as fh:
         json.dump(rec, fh, indent=2)
 
 
 def list_images(slug):
     """All linked records for slug, newest first; an entry with none (or no folder yet) gives []."""
     _entry(slug)
-    d = _dir(slug)
-    if not os.path.isdir(d):
-        return []
-    recs = []
-    for name in os.listdir(d):
-        if name.endswith(".json") and _ID_RE.match(name[:-5]):
-            rec = _read(d, name[:-5])
-            if rec:
-                recs.append(rec)
+    recs = [r for _, r in _scan(_dir(slug))]
     recs.sort(key=lambda r: (r.get("linkedAt") or 0, r["id"]), reverse=True)
     return recs
 
 
-def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", provenance=None, source=None):
-    """Store one picture and its record; returns the record. Raises ValidationError, NotFound, ReadOnlyEntry."""
+def _free_name(d, role, ext):
+    used = {os.path.splitext(r["file"])[0] for _, r in _scan(d)}
+    for n in range(1, MAX_PER_ROLE + 1):
+        if "%s-%02d" % (role, n) not in used:
+            return "%s-%02d" % (role, n)
+    raise ValidationError("no free number left for %s" % role)
+
+
+def _archive(d, rec):
+    """Move a record's picture and record file into .history/ (never deleted)."""
+    h = os.path.join(d, HISTORY)
+    os.makedirs(h, exist_ok=True)
+    stamp = "%d" % int(time.time() * 1000)
+    shutil.move(os.path.join(d, rec["file"]), os.path.join(h, stamp + "-" + rec["file"]))
+    shutil.move(os.path.join(d, _jname(rec)), os.path.join(h, stamp + "-" + _jname(rec)))
+
+
+def _parts(value):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValidationError("parts must be a list")
+    return value
+
+
+def primary_image(slug):
+    """URL of the entry's primary picture: starred linked record, else neutral.png, else the oldest linked one, else None."""
+    base = "/api/characters/%s" % store.slugify(slug)
+    recs = [r for _, r in _scan(_dir(slug))]
+    for r in recs:
+        if r.get("primary"):
+            return "%s/images/%s/file" % (base, r["id"])
+    if images.path(slug):
+        return base + "/image"
+    if recs:
+        first = min(recs, key=lambda r: (r.get("linkedAt") or 0, r["id"]))
+        return "%s/images/%s/file" % (base, first["id"])
+    return None
+
+
+def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", provenance=None, source=None, replace=None, parts=None):
+    """Store one picture and its record; returns the record.
+
+    Raises ValidationError, NotFound, ReadOnlyEntry, and RoleFull when the role already holds MAX_PER_ROLE pictures and
+    replace (the id of one of them) was not given; with replace that one record moves to .history/ and the new one takes its place."""
     _entry(slug, write=True)
     ext = (ext or "").lower()
     if ext not in images.EXTS:
         raise ValidationError("unsupported image type (png, jpg, jpeg, webp)")
     if not data_bytes or len(data_bytes) > images.MAX_BYTES:
         raise ValidationError("image is empty or larger than %d MB" % (images.MAX_BYTES // 1048576))
-    _check_choice(role, ROLES, "role")
+    _check_choice(role, roles(), "role")
     _check_choice(verdict, VERDICTS, "verdict")
     if provenance is not None and not isinstance(provenance, dict):
         raise ValidationError("provenance must be an object")
     if source is not None and not isinstance(source, dict):
         raise ValidationError("source must be an object")
+    parts = _parts(parts)
     d = _dir(slug)
     os.makedirs(d, exist_ok=True)
+    same = [r for _, r in _scan(d) if r.get("role") == role]
+    if replace:
+        old = next((r for r in same if r["id"] == _check_id(replace)), None)
+        if not old:
+            raise NotFound("no linked image with that id in role %s" % role)
+        _archive(d, old)
+    elif len(same) >= MAX_PER_ROLE:
+        raise RoleFull(role, sorted(same, key=lambda r: r["file"]))
     image_id = uuid.uuid4().hex[:12]
-    rec = {"id": image_id, "file": image_id + ext, "role": role, "tag": _text(tag, "tag"), "note": _text(note, "note"),
+    stem = _free_name(d, role, ext)
+    rec = {"id": image_id, "file": stem + ext, "role": role, "tag": _text(tag, "tag"), "note": _text(note, "note"),
            "verdict": verdict, "provenance": provenance or {},
            "source": {"forge": str((source or {}).get("forge", "")), "file": str((source or {}).get("file", ""))},
-           "linkedAt": time.time()}
+           "linkedAt": time.time(), "primary": False, "parts": parts}
     with open(os.path.join(d, rec["file"]), "wb") as fh:
         fh.write(data_bytes)
     _write(d, rec)
@@ -136,7 +233,9 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
 
 
 def update(slug, image_id, **fields):
-    """Change role, tag, note and/or verdict of one record (nothing else is editable); returns the record."""
+    """Change role, tag, note, verdict, primary and/or parts of one record (nothing else is editable); returns the record.
+
+    primary=True clears the flag on the entry's other records. A role change keeps the file name; the cap still applies."""
     _entry(slug, write=True)
     unknown = sorted(set(fields) - set(EDITABLE))
     if unknown:
@@ -146,12 +245,25 @@ def update(slug, image_id, **fields):
     if not rec:
         raise NotFound("no such linked image")
     if "role" in fields:
-        _check_choice(fields["role"], ROLES, "role")
+        _check_choice(fields["role"], roles(), "role")
+        others = [r for _, r in _scan(d) if r.get("role") == fields["role"] and r["id"] != rec["id"]]
+        if fields["role"] != rec.get("role") and len(others) >= MAX_PER_ROLE:
+            raise RoleFull(fields["role"], others)
     if "verdict" in fields:
         _check_choice(fields["verdict"], VERDICTS, "verdict")
     for k in ("tag", "note"):
         if k in fields:
             fields[k] = _text(fields[k], k)
+    if "parts" in fields:
+        fields["parts"] = _parts(fields["parts"])
+    if "primary" in fields:
+        if not isinstance(fields["primary"], bool):
+            raise ValidationError("primary must be true or false")
+        if fields["primary"]:
+            for _, other in _scan(d):
+                if other["id"] != rec["id"] and other.get("primary"):
+                    other["primary"] = False
+                    _write(d, other)
     rec.update(fields)
     _write(d, rec)
     return rec
@@ -165,7 +277,7 @@ def remove(slug, image_id):
     if not rec:
         raise NotFound("no such linked image")
     os.remove(os.path.join(d, rec["file"]))
-    os.remove(os.path.join(d, image_id + ".json"))
+    os.remove(os.path.join(d, _jname(rec)))
     return image_id
 
 

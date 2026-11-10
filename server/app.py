@@ -180,6 +180,7 @@ def character(slug):
     c = store.get(slug)
     if c:
         c["image"] = images.updated(slug)  # mtime of its neutral reference image, 0 = none
+        c["primaryImage"] = linked_images.primary_image(slug)
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 
@@ -215,12 +216,13 @@ def _linked_error(e):
 @app.route("/api/link-target")
 def link_target():
     return jsonify({"forge": "characterforge", "label": "CharacterForge", "entries_path": "/api/characters",
-                    "images_path": "/api/characters/{slug}/images", "roles": list(linked_images.ROLES),
+                    "images_path": "/api/characters/{slug}/images", "roles": list(linked_images.roles()),
+                    "categories": linked_images.categories(), "max_per_role": linked_images.MAX_PER_ROLE,
                     "verdicts": list(linked_images.VERDICTS)})
 
 
-def _json_field(name):
-    """A form field holding a JSON object (provenance, source); None when absent, ValidationError when not an object."""
+def _json_field(name, kind=dict):
+    """A form field holding a JSON object (provenance, source) or list (parts); None when absent, ValidationError when not that kind."""
     raw = request.form.get(name)
     if not raw:
         return None
@@ -228,8 +230,8 @@ def _json_field(name):
         val = json.loads(raw)
     except ValueError:
         raise linked_images.ValidationError("%s must be JSON" % name)
-    if not isinstance(val, dict):
-        raise linked_images.ValidationError("%s must be a JSON object" % name)
+    if not isinstance(val, kind):
+        raise linked_images.ValidationError("%s must be a JSON %s" % (name, "object" if kind is dict else "list"))
     return val
 
 
@@ -244,8 +246,11 @@ def linked_image_collection(slug):
         ext = _IMAGE_TYPES.get((up.mimetype or "").lower()) or os.path.splitext(up.filename or "")[1]
         rec = linked_images.add(slug, up.stream.read(images.MAX_BYTES + 1), ext, request.form.get("role"),
                                 request.form.get("tag", ""), request.form.get("note", ""),
-                                request.form.get("verdict") or "needs-work", _json_field("provenance"), _json_field("source"))
+                                request.form.get("verdict") or "needs-work", _json_field("provenance"), _json_field("source"),
+                                request.form.get("replace") or None, _json_field("parts", list))
         return jsonify(rec), 201
+    except linked_images.RoleFull as e:
+        return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
     except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
         return _linked_error(e)
 
@@ -259,6 +264,8 @@ def linked_image_item(slug, image_id):
         if not isinstance(body, dict):
             raise linked_images.ValidationError("JSON object body required")
         return jsonify(linked_images.update(slug, image_id, **body))
+    except linked_images.RoleFull as e:
+        return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
     except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
         return _linked_error(e)
 

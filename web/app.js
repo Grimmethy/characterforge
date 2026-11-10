@@ -35,7 +35,7 @@ async function refresh(rebuild = true) {
   document.querySelectorAll('#filters select').forEach((el) => { if (el.value) params[el.dataset.f] = el.value; });
   const list = await api('/api/characters?' + qs(params));
   $('count').textContent = `${list.length} character${list.length === 1 ? '' : 's'}`;
-  $('list').innerHTML = list.map((c) => `<div class="item ${cur && cur.slug === c.slug ? 'on' : ''}" data-s="${c.slug}">${thumb(c)}${esc(c.name)}${c.sample ? ' ·sample' : ''}${c.kind === 'archetype' ? ' ·archetype' : ''}<span class="chips">${[c.species, c.faction, c.role].filter(Boolean).map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</span><small>${esc(c.hook)}</small></div>`).join('');
+  $('list').innerHTML = list.map((c) => `<div class="item ${cur && cur.slug === c.slug ? 'on' : ''}" data-s="${c.slug}">${thumb(c)}${esc(c.name)}${c.sample ? ' ·sample' : ''}${c.kind === 'archetype' ? ' ·archetype' : ''}${c.kind === 'group' ? ' ·group' : ''}<span class="chips">${[c.species, c.faction, c.role].filter(Boolean).map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</span><small>${esc(c.hook)}</small></div>`).join('');
   document.querySelectorAll('.item').forEach((el) => el.onclick = () => open(el.dataset.s));
   const dr = await api('/api/drafts');
   $('draftsHead').hidden = !dr.length;
@@ -59,6 +59,7 @@ function fill(c) {
   for (const f of ['species', 'faction', 'role', 'project']) $(f).value = c[f] || '';
   $('tags').value = (c.tags || []).join(', ');
   $('archbox').hidden = $('kind').value !== 'archetype';
+  fillGroup(c);
   document.querySelectorAll('#formBoxes input').forEach((b) => { b.checked = (c.forms || []).includes(b.value); });
   $('conditions').value = (c.conditions || []).map((r) => [r.id, r.name, r.keywords || '', r.negative || ''].join(' | ')).join('\n');
   if (gen) cur.extra = {...cur.extra, kind: 'variant', archetype: c.archetype, form: c.form, generated: true};
@@ -93,7 +94,7 @@ async function showImage(c) {
   const has = !isArch && !!c.image;
   $('imgmain').innerHTML = isArch ? '<div class="ph">Archetypes are species-neutral: see each form\'s image on the right</div>'
     : has ? `<img class="main" src="/api/characters/${encodeURIComponent(slug)}/image?v=${Date.now()}">` : '<div class="ph">No neutral image yet</div>';
-  $('imgGen').hidden = isArch || c.sample; $('imgUp').hidden = isArch || c.sample; $('imgDel').hidden = !has || c.sample;
+  $('imgGen').hidden = isArch || c.kind === 'group' || c.sample; $('imgUp').hidden = isArch || c.sample; $('imgDel').hidden = !has || c.sample;
   $('imgGen').textContent = has ? 'Regenerate neutral image' : 'Generate neutral image';
   $('imginfo').textContent = isArch ? 'Generated variants' : has ? 'Neutral reference (flat expression, plain background)' : (c.sample ? 'Samples are read-only: save a copy to add an image.' : 'Standing, facing the viewer, flat expression, plain background.');
   $('imgVariants').innerHTML = '';
@@ -216,8 +217,25 @@ $('draftAll').onclick = async () => {
 };
 $('genKw').onclick = (e) => gen('keywords', e.target);
 $('genBs').onclick = (e) => gen('backstory', e.target);
+// ---- groups: a generic entry (Goblin) that named characters (Gobs) may link to; a link only, nothing is inherited ----
+function showGroupBoxes() {
+  const isGroup = $('kind').value === 'group';
+  $('groupbox').hidden = isGroup; $('membersbox').hidden = !isGroup || !(cur && cur.slug);
+}
+async function fillGroup(c) {
+  const groups = (await api('/api/characters?kind=group')).filter((g) => g.slug !== c.slug);
+  $('group_f').innerHTML = '<option value="">-</option>' + groups.map((g) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join('');
+  $('group_f').value = c.group || '';
+  showGroupBoxes();
+  $('members').innerHTML = '';
+  if (c.kind === 'group' && c.slug) {
+    const m = (await api('/api/groups/' + encodeURIComponent(c.slug) + '/members')).members;
+    $('members').innerHTML = m.length ? m.map((x) => `<a href="#" data-s="${esc(x.slug)}">${esc(x.name)}</a>`).join(', ') : 'No characters link to this group yet.';
+    document.querySelectorAll('#members a').forEach((a) => a.onclick = (e) => { e.preventDefault(); open(a.dataset.s); });
+  }
+}
 function classification() {
-  const out = {kind: $('kind').value, status: $('status_f').value, tags: $('tags').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)};
+  const out = {kind: $('kind').value, group: $('kind').value === 'group' ? '' : $('group_f').value, status: $('status_f').value, tags: $('tags').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)};
   for (const f of ['species', 'faction', 'role', 'project']) out[f] = $(f).value.trim().toLowerCase();
   if (out.kind === 'archetype') {
     out.forms = [...document.querySelectorAll('#formBoxes input:checked')].map((b) => b.value);
@@ -226,7 +244,7 @@ function classification() {
   }
   return out;
 }
-$('kind').onchange = () => { $('archbox').hidden = $('kind').value !== 'archetype'; };
+$('kind').onchange = () => { $('archbox').hidden = $('kind').value !== 'archetype'; showGroupBoxes(); };
 $('q').oninput = () => { clearTimeout($('q')._t); $('q')._t = setTimeout(() => refresh(false), 200); };
 $('sort').onchange = () => refresh(false);
 $('showVariants').onchange = () => refresh(true);

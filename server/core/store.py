@@ -36,10 +36,12 @@ SAMPLE_DIR = os.path.join(ROOT, "samples")
 #   tags        free labels; status draft | ready | retired
 #   archetype/form  on a variant, where it came from; `forms` on an archetype, which forms to generate
 #   conditions  on an archetype, the ordered condition ladder [{id, name, keywords, negative}]
+#   group       on a character, the slug of a kind "group" entry it belongs to (a link only, nothing is inherited);
+#               kind "group" is a generic entry for a type (Goblin, Skeleton) with its own linked images, never rendered
 #   neutral_text / neutral_negative  extra keywords / negatives used ONLY for this character's neutral
 #               reference image (e.g. to keep a scavenger's rags fully covering)
 META_KEYS = ("kind", "species", "faction", "role", "project", "tags", "status", "archetype", "form",
-             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members")
+             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members", "group")
 
 # Body words that identify a species when none is set explicitly (first match wins, so the
 # specific animals are checked before the generic human fallbacks below).
@@ -115,7 +117,7 @@ def _summary(slug, c, sample, path):
             "species": (c.get("species") or infer_species(c["keywords"])).lower(),
             "faction": str(c.get("faction") or "").lower(), "role": str(c.get("role") or "").lower(),
             "project": str(c.get("project") or "").lower(), "status": str(c.get("status") or "").lower(),
-            "tags": _tags(c.get("tags")), "form": c.get("form") or "", "archetype": c.get("archetype") or "",
+            "tags": _tags(c.get("tags")), "form": c.get("form") or "", "archetype": c.get("archetype") or "", "group": str(c.get("group") or ""),
             "generated": bool(c.get("generated")), "updated": int(os.path.getmtime(path)),
             "image": _image_stamp(slug), "primaryImage": _primary_image(slug),
             "_text": " ".join([c["name"], c["answers"].get("hook") or "", c["keywords"],
@@ -364,6 +366,27 @@ def validate_squad(c):
             raise ValueError("squad validation failed: member '%s' is itself a squad" % slug)
 
 
+def validate_group_link(c):
+    """A character's optional `group` must be the slug of an existing kind "group" entry; a group cannot itself link to one."""
+    link = c.get("group")
+    if not link:
+        return
+    if c.get("kind") == "group":
+        raise ValueError("group validation failed: a group cannot belong to a group")
+    target = get(link) if isinstance(link, str) else None
+    if not target:
+        raise ValueError("group validation failed: group '%s' does not exist" % link)
+    if target.get("kind") != "group":
+        raise ValueError("group validation failed: '%s' is not a group" % link)
+
+
+def members_of(group_slug):
+    """[{slug, name, image}] of the characters whose `group` link is group_slug, by name."""
+    want = slugify(group_slug)
+    rows = [r for r in list_all() if r["group"] and slugify(r["group"]) == want]
+    return [{"slug": r["slug"], "name": r["name"], "image": r["image"]} for r in sorted(rows, key=lambda r: r["name"].lower())]
+
+
 def save_detail(c):
     """Write a user character and say what happened: {slug, changed, preserved}. An existing file is MERGED into (sections and
     frontmatter keys this store does not model are carried through verbatim, the old file is copied to .history/ first) and a save
@@ -375,6 +398,7 @@ def save_detail(c):
     c = dict(c, name=name or slug)
     if c.get("kind") == "squad":
         validate_squad(c)
+    validate_group_link(c)
     os.makedirs(USER_DIR, exist_ok=True)
     path = _path(slug)
     if os.path.isfile(path):

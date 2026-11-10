@@ -68,7 +68,7 @@
     <div id="sections"></div>
     <details class="section" id="classbox"><summary>Classification</summary>
       <div class="grid2">
-        <div class="q"><label>Kind</label><select id="kind"><option value="character">Character</option><option value="archetype">Archetype (species-neutral role)</option></select></div>
+        <div class="q"><label>Kind</label><select id="kind"><option value="character">Character</option><option value="archetype">Archetype (species-neutral role)</option><option value="group">Group (a type: Goblin, Skeleton)</option></select></div>
         <div class="q"><label>Status</label><select id="status_f"><option value="">-</option><option>draft</option><option>ready</option><option>retired</option></select></div>
         <div class="q"><label>Species (blank = guessed from keywords)</label><input id="species" list="dl-species"></div>
         <div class="q"><label>Faction</label><input id="faction" list="dl-faction"></div>
@@ -76,6 +76,8 @@
         <div class="q"><label>Project</label><input id="project" list="dl-project"></div>
       </div>
       <div class="q"><label>Tags (comma-separated)</label><input id="tags" list="dl-tags"></div>
+      <div class="q" id="groupbox"><label>Group (optional link to a group entry; nothing is inherited)</label><select id="group_f"><option value="">-</option></select></div>
+      <div class="q" id="membersbox" hidden><label>Members (characters that link to this group, read-only)</label><div id="members" class="muted"></div></div>
       <datalist id="dl-species"></datalist><datalist id="dl-faction"></datalist><datalist id="dl-role"></datalist><datalist id="dl-project"></datalist><datalist id="dl-tags"></datalist>
       <div id="archbox" hidden>
         <div class="q"><label>Forms to generate (each becomes a ready-to-render character: form keywords + this archetype's keywords)</label><div id="formBoxes"></div></div>

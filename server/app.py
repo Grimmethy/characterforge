@@ -13,6 +13,9 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
     GET  /api/forms, PUT /api/forms/<id>   the bodies archetypes morph into (human, goat, pig...)
     GET  /api/characters/<slug>/image   the neutral reference image (404 if none); PUT raw bytes uploads one
                                         (Content-Type image/png|jpeg|webp), DELETE removes it
+    GET|POST /api/characters/<slug>/images   linked images per entry: list {slug, images}; POST multipart (image, role, tag, note,
+                                        verdict, provenance JSON, source JSON) -> 201 record; PATCH|DELETE /<id>, GET /<id>/file
+    GET  /api/link-target               descriptor other forges use to link pictures here (forge, label, entries_path, images_path, roles, verdicts)
     POST /api/characters/<slug>/image/generate   {seed?} -> {job_id}: render one through PromptForge
     POST /api/images/generate-missing   -> {job_id, queued}: render every character without an image, one by one
     GET  /api/image-jobs/<id>           -> {status: running|done|error, image?, error?} (batches add done/failed lists)
@@ -37,6 +40,7 @@ Interview drafting is NOT done here: requests are filed for Agent Manager's
 `character_interview` task source (see core/jobs.py, am/), so the pipeline runs the model.
 """
 
+import json
 import os
 import sys
 
@@ -44,7 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, images, importer, jobs, questions, regen, store  # noqa: E402
+from core import archetypes, drafts, images, importer, jobs, linked_images, questions, regen, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -199,6 +203,74 @@ def character_image(slug):
         return jsonify({"error": "no image"}), 404
     resp = send_file(p, mimetype=images.mimetype(p))
     resp.headers["Cache-Control"] = "no-cache"  # the UI busts with ?v=<updated>; never serve a stale reference
+    return resp
+
+
+def _linked_error(e):
+    """Map a linked_images exception to a JSON error: 404 unknown entry/image, 403 sample entry, 400 bad input."""
+    code = 404 if isinstance(e, linked_images.NotFound) else 403 if isinstance(e, linked_images.ReadOnlyEntry) else 400
+    return jsonify({"error": str(e)}), code
+
+
+@app.route("/api/link-target")
+def link_target():
+    return jsonify({"forge": "characterforge", "label": "CharacterForge", "entries_path": "/api/characters",
+                    "images_path": "/api/characters/{slug}/images", "roles": list(linked_images.ROLES),
+                    "verdicts": list(linked_images.VERDICTS)})
+
+
+def _json_field(name):
+    """A form field holding a JSON object (provenance, source); None when absent, ValidationError when not an object."""
+    raw = request.form.get(name)
+    if not raw:
+        return None
+    try:
+        val = json.loads(raw)
+    except ValueError:
+        raise linked_images.ValidationError("%s must be JSON" % name)
+    if not isinstance(val, dict):
+        raise linked_images.ValidationError("%s must be a JSON object" % name)
+    return val
+
+
+@app.route("/api/characters/<slug>/images", methods=["GET", "POST"])
+def linked_image_collection(slug):
+    try:
+        if request.method == "GET":
+            return jsonify({"slug": store.slugify(slug), "images": linked_images.list_images(slug)})
+        up = request.files.get("image")
+        if up is None:
+            raise linked_images.ValidationError("image file is required")
+        ext = _IMAGE_TYPES.get((up.mimetype or "").lower()) or os.path.splitext(up.filename or "")[1]
+        rec = linked_images.add(slug, up.stream.read(images.MAX_BYTES + 1), ext, request.form.get("role"),
+                                request.form.get("tag", ""), request.form.get("note", ""),
+                                request.form.get("verdict") or "needs-work", _json_field("provenance"), _json_field("source"))
+        return jsonify(rec), 201
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/<image_id>", methods=["PATCH", "DELETE"])
+def linked_image_item(slug, image_id):
+    try:
+        if request.method == "DELETE":
+            return jsonify({"deleted": linked_images.remove(slug, image_id)})
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise linked_images.ValidationError("JSON object body required")
+        return jsonify(linked_images.update(slug, image_id, **body))
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/<image_id>/file")
+def linked_image_file(slug, image_id):
+    try:
+        p = linked_images.file_path(slug, image_id)
+    except (linked_images.ValidationError, linked_images.NotFound) as e:
+        return _linked_error(e)
+    resp = send_file(p, mimetype=images.mimetype(p))
+    resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 

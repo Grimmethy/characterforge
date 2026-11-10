@@ -112,6 +112,29 @@ def facets():
     return jsonify(store.facets(request.args.get("variants") in ("1", "true")))
 
 
+@app.route("/api/squads/<slug>")
+def squad(slug):
+    """GET /api/squads/<slug> - Return squad with each member's neutral image info."""
+    s = store.get(slug)
+    if not s:
+        return jsonify({"error": "not found"}), 404
+    if s.get("kind") != "squad":
+        return jsonify({"error": "not a squad"}), 404
+    # Add member image info
+    members = s.get("members") or []
+    result = dict(s)
+    result["members"] = []
+    for member in members:
+        member_slug = member.get("slug")
+        member_info = {
+            "slug": member_slug,
+            "count": member.get("count", 1),
+            "image": images.info(member_slug)
+        }
+        result["members"].append(member_info)
+    return jsonify(result)
+
+
 @app.route("/api/forms")
 def forms_list():
     return jsonify(archetypes.list_forms())

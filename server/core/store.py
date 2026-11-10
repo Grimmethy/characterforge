@@ -39,7 +39,7 @@ SAMPLE_DIR = os.path.join(ROOT, "samples")
 #   neutral_text / neutral_negative  extra keywords / negatives used ONLY for this character's neutral
 #               reference image (e.g. to keep a scavenger's rags fully covering)
 META_KEYS = ("kind", "species", "faction", "role", "project", "tags", "status", "archetype", "form",
-             "forms", "conditions", "generated", "neutral_text", "neutral_negative")
+             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members")
 
 # Body words that identify a species when none is set explicitly (first match wins, so the
 # specific animals are checked before the generic human fallbacks below).
@@ -326,15 +326,49 @@ def _history(slug, old_text):
         os.remove(os.path.join(d, fn))
 
 
+def validate_squad(c):
+    """Validate squad members: 2-6 distinct members, counts 1-9, member slugs exist, no squad members, no duplicate slugs."""
+    members = c.get("members") or []
+    if len(members) < 2:
+        raise ValueError("squad validation failed: must have 2-6 members")
+    if len(members) > 6:
+        raise ValueError("squad validation failed: must have 2-6 members")
+    
+    seen_slugs = set()
+    for member in members:
+        slug = member.get("slug")
+        count = member.get("count")
+        
+        if not slug:
+            raise ValueError("squad validation failed: member missing slug")
+        if slug in seen_slugs:
+            raise ValueError("squad validation failed: duplicate member slug '%s'" % slug)
+        seen_slugs.add(slug)
+        
+        if not isinstance(count, int) or count < 1 or count > 9:
+            raise ValueError("squad validation failed: member '%s' count must be 1-9" % slug)
+        
+        # Check if member exists (call get directly since we're in the same module)
+        member_char = get(slug)
+        if not member_char:
+            raise ValueError("squad validation failed: member '%s' does not exist" % slug)
+        
+        # Check if member is itself a squad
+        if member_char.get("kind") == "squad":
+            raise ValueError("squad validation failed: member '%s' is itself a squad" % slug)
+
+
 def save_detail(c):
     """Write a user character and say what happened: {slug, changed, preserved}. An existing file is MERGED into (sections and
     frontmatter keys this store does not model are carried through verbatim, the old file is copied to .history/ first) and a save
-    that changes nothing does not touch the file. Samples are read-only; saving one forks it by slug."""
+    that changes nothing does not touch the file. Samples are read-only; saving one forks it by slug. Squads are validated."""
     name = (c.get("name") or (c.get("answers") or {}).get("name") or "").strip()
     slug = slugify(c.get("slug") or name)
     if not slug:
         raise ValueError("name is required")
     c = dict(c, name=name or slug)
+    if c.get("kind") == "squad":
+        validate_squad(c)
     os.makedirs(USER_DIR, exist_ok=True)
     path = _path(slug)
     if os.path.isfile(path):

@@ -146,10 +146,20 @@ IMAGE_FILTERS = ("with", "without")
 SORTS = ("name", "updated", "species", "faction", "role")
 
 
+def _name_tier(name, terms):
+    """0 = the name starts with the whole query, 1 = every term is somewhere in the name, 2 = the match is in another field."""
+    n = (name or "").lower()
+    if n.startswith(" ".join(terms)):
+        return 0
+    return 1 if all(t in n for t in terms) else 2
+
+
 def search(q="", filters=None, tags=(), sort="name", order="asc", variants=False, image=""):
     """Filtered, sorted character summaries. `q` is a case-insensitive AND-match over name, hook,
     keywords, role and faction; `filters` maps a FILTER_FIELDS name to a set of accepted values;
-    `tags` must ALL be present. Generated variants are hidden unless `variants`."""
+    `tags` must ALL be present. Generated variants are hidden unless `variants`. A text query on the default name sort ranks
+    name matches first (name starts with the query, then every term inside the name, then matches in other fields), by name
+    inside each tier; an empty query or any other sort is unchanged."""
     terms = (q or "").lower().split()
     filters = {k: {x.lower() for x in v} for k, v in (filters or {}).items() if k in FILTER_FIELDS and v}
     want_tags = {t.lower() for t in tags if t}
@@ -179,6 +189,8 @@ def search(q="", filters=None, tags=(), sort="name", order="asc", variants=False
         rows = filled + blank
     elif order == "desc":
         rows.reverse()
+    if terms and key == "name":
+        rows.sort(key=lambda r: _name_tier(r["name"], terms))  # stable: the name order (or its reverse) holds inside a tier
     return rows
 
 

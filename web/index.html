@@ -7,6 +7,7 @@
   <button id="new" class="primary">+ New character</button>
   <button id="import" class="small" title="Fold in PromptForge presets and Second Brain character notes (idempotent, never modifies them)">Import existing</button>
   <input id="q" type="search" placeholder="Search name, hook, keywords…">
+  <details id="tools" class="tools"><summary id="toolsSum">Filters</summary>
   <div id="filters"></div>
   <div class="row"><select id="sort"><option value="name">Sort: name</option><option value="updated">Sort: recently edited</option>
     <option value="species">Sort: species</option><option value="faction">Sort: faction</option><option value="role">Sort: role</option></select>
@@ -14,6 +15,7 @@
   <select id="imgFilter"><option value="">image: any</option><option value="with">image: has one</option><option value="without">image: missing</option></select>
   <button id="genMissing" class="small" title="Render a neutral reference for every character without one (one at a time, through PromptForge)">Generate missing images</button>
   <label class="muted"><input type="checkbox" id="showVariants" style="width:auto"> show generated variants</label>
+  </details>
   <div id="count" class="muted"></div>
   <div id="list"></div>
   <h3 id="draftsHead" class="muted" hidden>Auto-drafts to review</h3>
@@ -101,4 +103,5 @@
 </main>
 <script src="api.js"></script>
 <script src="linked-sections.js"></script>
+<script src="sidebar-filters.js"></script>
 <script src="app.js"></script></body></html>

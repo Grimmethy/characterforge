@@ -29,8 +29,17 @@ async function buildFilters() {
   document.querySelectorAll('#filters select').forEach((el) => el.onchange = refresh);
   for (const f of ['species', 'faction', 'role', 'project', 'tags']) $('dl-' + f).innerHTML = Object.keys(fc[f] || {}).map((v) => `<option value="${esc(v)}">`).join('');
 }
+// ---- the Filters toggle: collapsed by default on short windows, remembered (sidebar-filters.js) ----
+function storedFilters() { try { return localStorage.getItem(STORE_KEY); } catch (e) { return null; } }
+function updateToolsSummary() {
+  const n = activeCount({facetValues: [...document.querySelectorAll('#filters select')].map((el) => el.value), image: $('imgFilter').value, variants: $('showVariants').checked});
+  $('toolsSum').textContent = summaryText(n);
+}
+$('tools').open = initialOpen(window.innerHeight, storedFilters());
+$('tools').addEventListener('toggle', () => { try { localStorage.setItem(STORE_KEY, $('tools').open ? '1' : '0'); } catch (e) { /* private window: the choice just is not remembered */ } });
 async function refresh(rebuild = true) {
   if (rebuild === true) await buildFilters();
+  updateToolsSummary();
   const params = {q: $('q').value.trim(), sort: $('sort').value, order: orderDir, variants: $('showVariants').checked ? 1 : '', image: $('imgFilter').value};
   document.querySelectorAll('#filters select').forEach((el) => { if (el.value) params[el.dataset.f] = el.value; });
   const list = await api('/api/characters?' + qs(params));

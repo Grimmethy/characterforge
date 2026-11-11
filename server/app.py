@@ -192,7 +192,9 @@ def character(slug):
         try:
             c["render_profile_effective"] = images.profile_name(c)   # the profile its neutral image will be rendered with
         except ValueError as e:
-            c["render_profile_effective"], c["render_profile_error"] = None, str(e)
+            c["render_profile_effective"] = None
+            c["render_profile_error"] = str(e)
+            return (jsonify(c), 400)
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 

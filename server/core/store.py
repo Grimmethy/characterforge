@@ -126,11 +126,15 @@ def _summary(slug, c, sample, path):
 
 def list_all(include_text=False):
     out = []
+    # get() prefers a user file over a sample of the same slug, so the list must too: a shadowed sample is skipped
+    user_files = set(os.listdir(USER_DIR)) if os.path.isdir(USER_DIR) else set()
     for d, sample in ((SAMPLE_DIR, True), (USER_DIR, False)):
         if not os.path.isdir(d):
             continue
         for fn in sorted(os.listdir(d)):
             if fn.endswith(".md"):
+                if sample and fn in user_files:
+                    continue
                 slug = fn[:-3]
                 with open(os.path.join(d, fn), encoding="utf-8") as fh:
                     c = _parse(slug, fh.read(), sample)

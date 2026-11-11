@@ -62,7 +62,8 @@ function fill(c) {
   areas().forEach((t) => { t.value = (c.answers || {})[t.dataset.q] || ''; t.parentElement.classList.remove('drafted'); });
   $('default_outfit').value = (c.default_outfit || []).join(', '); $('negative_add').value = c.negative_add || '';
   $('weight').value = c.weight == null ? 1.0 : c.weight; $('autofill').checked = !!c.autofill;
-  cur.extra = {imported_from: c.imported_from, source_note: c.source_note};
+  cur.extra = {imported_from: c.imported_from, source_note: c.source_note, sheet: c.sheet};   // the form has no sheet fields: carry it or a save wipes it
+  $('printSheet').hidden = !(c.sheet && c.slug); if (c.sheet && c.slug) $('printSheet').href = '/sheet/' + encodeURIComponent(c.slug);
   const gen = c.kind === 'variant';
   $('kind').value = gen ? 'character' : (c.kind || 'character'); $('status_f').value = c.status || '';
   for (const f of ['species', 'faction', 'role', 'project']) $(f).value = c[f] || '';

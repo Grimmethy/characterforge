@@ -22,6 +22,9 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
     GET  /api/resolve?archetype=&form=&condition=   keywords for one archetype x form x ladder rung
     GET  /api/characters/<slug>
     POST /api/characters                save (samples fork into characters/)
+    GET  /api/rulesets, /api/rulesets/<id>      the game rulesets (data/rulesets/*.json)
+    GET|PUT /api/characters/<slug>/sheet        the entry's sheet {ruleset, data} plus derived values; PUT {ruleset, data} (user entries only)
+    GET  /sheet/<slug>                  the printable letter-size sheet page
     POST /api/import                    {sources?: [promptforge, secondbrain]} fold existing characters in
                                         (idempotent, never modifies the sources)
     DELETE /api/characters/<slug>       user characters only
@@ -43,12 +46,13 @@ Interview drafting is NOT done here: requests are filed for Agent Manager's
 import json
 import os
 import sys
+from html import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, images, importer, jobs, linked_images, questions, regen, store  # noqa: E402
+from core import archetypes, drafts, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -190,6 +194,66 @@ def character(slug):
         except ValueError as e:
             c["render_profile_effective"], c["render_profile_error"] = None, str(e)
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
+
+
+def _sheet_payload(slug, c):
+    """{slug, sheet, derived, derived_error, unknown_fields} for entry dict `c`."""
+    sh = c.get("sheet")
+    out = {"slug": c["slug"], "sheet": sh, "derived": None, "derived_error": None, "unknown_fields": []}
+    if sh:
+        rs = rulesets.load(sh["ruleset"])
+        out["unknown_fields"] = rulesets.unknown_fields(rs, sh["data"])
+        try:
+            out["derived"] = rulesets.derive(rs, sh["data"])
+        except rulesets.RulesetError as e:
+            out["derived_error"] = str(e)
+    return out
+
+
+@app.route("/api/rulesets")
+def rulesets_list():
+    return jsonify(rulesets.list_rulesets())
+
+
+@app.route("/api/rulesets/<rid>")
+def ruleset_get(rid):
+    try:
+        return jsonify(rulesets.load(rid))
+    except rulesets.RulesetError as e:
+        return jsonify({"error": str(e)}), 404
+
+
+@app.route("/api/characters/<slug>/sheet", methods=["GET", "PUT"])
+def character_sheet(slug):
+    c = store.get(slug)
+    if not c:
+        return jsonify({"error": "not found"}), 404
+    if request.method == "PUT":
+        if c.get("sample"):
+            return jsonify({"error": "sample entries are read-only: save a copy first"}), 403
+        if c.get("generated"):
+            return jsonify({"error": "generated variant: edit its archetype instead"}), 409
+        b = request.get_json(silent=True)
+        if not isinstance(b, dict):
+            return jsonify({"error": "body must be {ruleset, data}"}), 400
+        try:
+            store.save_detail(dict(c, sheet={"ruleset": b.get("ruleset"), "data": b.get("data")}))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        c = store.get(slug)
+    return jsonify(_sheet_payload(slug, c))
+
+
+@app.route("/sheet/<slug>")
+def sheet_view(slug):
+    c = store.get(slug)
+    sh = c.get("sheet") if c else None
+    if not sh:
+        return Response("<!doctype html><title>No sheet</title><p>This entry has no character sheet.</p>", 404, mimetype="text/html")
+    payload = _sheet_payload(slug, c)
+    if payload["derived"] is None:
+        return Response("<!doctype html><title>Sheet error</title><p>The sheet cannot be computed: %s</p>" % escape(str(payload["derived_error"])), 400, mimetype="text/html")
+    return Response(sheet_page.render(c, rulesets.load(sh["ruleset"]), sh, payload["derived"]), mimetype="text/html")
 
 
 _IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}

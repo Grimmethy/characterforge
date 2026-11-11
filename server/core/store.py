@@ -20,6 +20,8 @@ import re
 
 import yaml
 
+from . import rulesets
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 USER_DIR = os.environ.get("CHARACTERFORGE_DIR") or os.path.join(ROOT, "characters")
 SAMPLE_DIR = os.path.join(ROOT, "samples")
@@ -36,12 +38,13 @@ SAMPLE_DIR = os.path.join(ROOT, "samples")
 #   tags        free labels; status draft | ready | retired
 #   archetype/form  on a variant, where it came from; `forms` on an archetype, which forms to generate
 #   conditions  on an archetype, the ordered condition ladder [{id, name, keywords, negative}]
+#   sheet       {ruleset, data}: a printable character sheet for one game ruleset (see core/rulesets.py); checked on save
 #   group       on a character, the slug of a kind "group" entry it belongs to (a link only, nothing is inherited);
 #               kind "group" is a generic entry for a type (Goblin, Skeleton) with its own linked images, never rendered
 #   neutral_text / neutral_negative  extra keywords / negatives used ONLY for this character's neutral
 #               reference image (e.g. to keep a scavenger's rags fully covering)
 META_KEYS = ("kind", "species", "faction", "role", "project", "tags", "status", "archetype", "form",
-             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members", "group", "render_profile")
+             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members", "group", "render_profile", "sheet")
 
 # Body words that identify a species when none is set explicitly (first match wins, so the
 # specific animals are checked before the generic human fallbacks below).
@@ -382,6 +385,19 @@ def validate_squad(c):
             raise ValueError("squad validation failed: member '%s' is itself a squad" % slug)
 
 
+def validate_sheet(c):
+    """A character's `sheet` must be {ruleset: <known id>, data: {...}}; ValueError otherwise (the routes answer 400). Absent is fine."""
+    sh = c.get("sheet")
+    if sh in (None, ""):
+        return
+    if not isinstance(sh, dict) or not isinstance(sh.get("data"), dict):
+        raise ValueError("sheet must be an object {ruleset, data}")
+    try:
+        rulesets.load(sh.get("ruleset"))
+    except rulesets.RulesetError as e:
+        raise ValueError(str(e))
+
+
 def validate_group_link(c):
     """A character's optional `group` must be the slug of an existing kind "group" entry; a group cannot itself link to one."""
     link = c.get("group")
@@ -415,6 +431,7 @@ def save_detail(c):
     if c.get("kind") == "squad":
         validate_squad(c)
     validate_group_link(c)
+    validate_sheet(c)
     os.makedirs(USER_DIR, exist_ok=True)
     path = _path(slug)
     if os.path.isfile(path):

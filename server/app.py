@@ -356,7 +356,37 @@ def linked_image_collection(slug):
                                 request.form.get("tag", ""), request.form.get("note", ""),
                                 request.form.get("verdict") or "needs-work", _json_field("provenance"), _json_field("source"),
                                 request.form.get("replace") or None, _json_field("parts", list))
+        _purge_trash_quietly()
         return jsonify(rec), 201
+    except linked_images.RoleFull as e:
+        return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+def _purge_trash_quietly():
+    """Housekeeping after a remove or replace: trashed pictures older than a day go; a failure here never fails the request."""
+    try:
+        linked_images.purge_trash()
+    except OSError:
+        pass
+
+
+@app.route("/api/images/purge-trash", methods=["POST"])
+def purge_trash_route():
+    gone = linked_images.purge_trash()
+    return jsonify({"removed": gone, "bytes_freed": sum(g["bytes"] for g in gone)})
+
+
+@app.route("/api/trash")
+def trash_list():
+    return jsonify({"items": linked_images.list_trash()})
+
+
+@app.route("/api/trash/<slug>/<name>/restore", methods=["POST"])
+def trash_restore(slug, name):
+    try:
+        return jsonify(linked_images.restore_trash(slug, name))
     except linked_images.RoleFull as e:
         return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
     except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
@@ -367,7 +397,9 @@ def linked_image_collection(slug):
 def linked_image_item(slug, image_id):
     try:
         if request.method == "DELETE":
-            return jsonify({"deleted": linked_images.remove(slug, image_id)})
+            deleted = linked_images.remove(slug, image_id)
+            _purge_trash_quietly()
+            return jsonify({"deleted": deleted})
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise linked_images.ValidationError("JSON object body required")
@@ -474,4 +506,5 @@ def drafts_resolve(slug, action):
 
 
 if __name__ == "__main__":
+    _purge_trash_quietly()
     app.run(host="127.0.0.1", port=int(os.environ.get("CHARACTERFORGE_PORT", 7433)), threaded=True)

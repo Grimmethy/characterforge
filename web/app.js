@@ -352,7 +352,7 @@ $('linkform').onsubmit = async (e) => {
   await showLinked(cur);
 };
 $('linkDel').onclick = async () => {
-  if (!cur || !cur.slug || cur.sample || !confirm('Remove this linked image? Only this linked copy is removed; the neutral image and the source picture are not touched.')) return;
+  if (!cur || !cur.slug || cur.sample || !confirm('Remove this picture? It is deleted after 1 day. The neutral image and the source picture are not touched.')) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'DELETE'}); } catch (err) { return alert('Remove failed: ' + err.message); }
   await showLinked(cur);
 };

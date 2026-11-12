@@ -437,4 +437,9 @@ $('linkDel').onclick = async () => {
   $('linkform').hidden = true;   // a removed picture's panel closes; showLinked below must not reopen it
   await showLinked(cur);
 };
+const linkZoom = $('linkzoom'), linkZoomImg = linkZoom.querySelector('img');
+$('linkbig').onclick = () => { linkZoomImg.src = $('linkbig').src; linkZoom.dataset.mode = 'fit'; linkZoom.hidden = false; linkZoom.scrollTop = 0; linkZoom.scrollLeft = 0; };   // the same file, enlarged: the panel picture is only a window onto it
+linkZoomImg.onclick = () => { linkZoom.dataset.mode = nextZoom(linkZoom.dataset.mode); };
+linkZoom.onclick = (e) => { if (e.target === linkZoom) linkZoom.hidden = true; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !linkZoom.hidden) linkZoom.hidden = true; });
 $('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel')); document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };

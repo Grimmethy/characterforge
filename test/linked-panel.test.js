@@ -68,6 +68,6 @@ test('save keeps the panel open and says Saved; remove closes it before the re-r
 
 test('the panel is full width on a phone', () => {
   const c = read('style.css');
-  assert.match(c, /@media \(max-width:860px\)\{#linkform\{flex-direction:column\}#linkbig\{width:100%;max-width:100%\}\}/);
+  assert.match(c, /@media \(max-width:860px\)\{#linkform\{flex-direction:column\}#linkbig,#linkstrip #linkbig\{flex:none;width:100%;max-width:100%\}\.linkfields\{flex:none\}\}/);
   assert.match(c, /\.lsec #linkform\{/);
 });

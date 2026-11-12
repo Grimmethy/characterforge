@@ -96,4 +96,7 @@ function thumbSrc(c) {
   return c.primaryImage + (c.primaryImage.includes('?') ? '&' : '?') + 'v=' + (c.image || 0);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { emptySlots, handoffTarget, buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };
+// The enlarged view of the picture in the info panel (#linkzoom): clicking the picture toggles between 'fit' (whole picture on screen) and 'full' (the file at its own size, scrolled).
+function nextZoom(mode) { return mode === 'full' ? 'fit' : 'full'; }
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { nextZoom, emptySlots, handoffTarget, buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };

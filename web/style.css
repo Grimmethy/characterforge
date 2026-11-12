@@ -41,3 +41,9 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 .pmark{display:inline-block;font-size:10px;font-weight:600;color:#fff;background:var(--acc);border-radius:8px;padding:0 6px;margin:2px 0}.lstrip figure{position:relative}.lstrip .star{font-size:14px;line-height:1}
 
 .tools{margin:6px 0}.tools>summary{cursor:pointer;font-weight:600;font-size:13px;padding:2px 0}#genMissing{margin:6px 0 6px 0}
+
+.lstrip{position:relative}.lstrip figure{position:relative}.lstrip figure .grip{position:absolute;top:2px;left:2px;z-index:2;width:32px;height:32px;padding:0;border:0;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:16px;line-height:32px;cursor:grab;touch-action:none}
+.lstrip figure .rnum{position:absolute;top:2px;right:2px;z-index:2;min-width:20px;padding:0 5px;border-radius:10px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center}
+.lstrip figure.best .rnum{background:#c9a227;color:#1a1d21}.lstrip figure.best img{outline:2px solid #c9a227}
+.lstrip figure.dragging{opacity:.5;transform:scale(1.04)}.lstrip .dropmark{position:absolute;width:3px;border-radius:2px;background:var(--acc);pointer-events:none;z-index:3}
+.lstrip figure:focus-visible{outline:2px solid var(--acc);outline-offset:2px}

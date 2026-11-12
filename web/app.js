@@ -304,17 +304,74 @@ async function showLinked(c) {
   linkRecs = recs;
   const t = await linkTarget(), ro = !!c.sample;
   $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - add a file to a role below, or use Assign to... in another forge)';
-  const fig = (r, full) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"><img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to history">Replace</button>` : ''}`}</figure>`;
+  const rankable = !!t.rankable && !ro;
+  const fig = (r, full, pos, numbered) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"${rankable ? ' tabindex="0"' : ''}${numbered && pos === 1 ? ' class="best"' : ''}>${rankable ? '<button type="button" class="grip" aria-label="Drag to rank" title="Drag to rank (or Alt+Left / Alt+Right on the picture)">⋮⋮</button>' : ''}${numbered ? `<span class="rnum" title="Rank ${pos}${pos === 1 ? ' (best)' : ''}">${pos}</span>` : ''}<img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to the trash and is deleted after 1 day">Replace</button>` : ''}`}</figure>`;
   $('linkstrip').innerHTML = buildSections(t.categories || t.roles.map((id) => ({id, label: id})), recs, t.max_per_role || 10).map((s) =>
-    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r) => fig(r, s.full)).join('') || '<span class="muted">none yet</span>'}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
+    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r, i) => fig(r, s.full, i + 1, s.ranked)).join('') || '<span class="muted">none yet</span>'}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
   document.querySelectorAll('#linkstrip details').forEach((d) => d.addEventListener('toggle', () => { d.open ? openRoles.add(d.dataset.role) : openRoles.delete(d.dataset.role); }));
   document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = (e) => { if (!e.target.closest('button')) openLinked(f.dataset.id); });
+  if (rankable) wireRanking();
   document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
   document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
   document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
   if (reopen && recs.some((r) => r.id === reopen)) await openLinked(reopen);   // a save or a star keeps the panel open on the same picture
 }
 const openRoles = new Set([DEFAULT_OPEN_ROLE]);
+
+// ---- ranking: drag a picture (by its grip) to another slot of its own category; the order, left to right, is best to worst ----
+const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
+async function saveOrder(role, ids, focusId) {
+  try { await api(`${linkBase()}/order`, {method: 'PUT', body: {role, ids}}); $('linkmsg').textContent = 'Order saved (left = best).'; }
+  catch (err) { $('linkmsg').textContent = 'Could not save the order: ' + err.message; }
+  await showLinked(cur);                                    // always show what the server holds (also restores the old order on an error)
+  const f = focusId && document.querySelector(`#linkstrip figure[data-id="${focusId}"]`);
+  if (f) f.focus();
+}
+function wireRanking() {
+  document.querySelectorAll('#linkstrip .grip').forEach((g) => {
+    g.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const fig = g.closest('figure'), strip = fig.closest('.lstrip');
+      const figs = [...strip.querySelectorAll('figure')], from = figs.indexOf(fig);
+      const start = {x: e.clientX, y: e.clientY};
+      let dragging = false, slot = from, mark = null;
+      g.setPointerCapture(e.pointerId);
+      const rects = () => figs.map((f) => { const r = f.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width, height: r.height}; });
+      const inside = (x, y) => { const r = strip.getBoundingClientRect(); return x >= r.left - DRAG_CANCEL_MARGIN && x <= r.right + DRAG_CANCEL_MARGIN && y >= r.top - DRAG_CANCEL_MARGIN && y <= r.bottom + DRAG_CANCEL_MARGIN; };
+      const drawMark = () => {
+        mark = mark || Object.assign(document.createElement('div'), {className: 'dropmark'});
+        const rs = rects(), sr = strip.getBoundingClientRect(), t = rs[Math.min(slot, rs.length - 1)];
+        mark.style.left = ((slot >= rs.length ? t.left + t.width : t.left) - sr.left - 3) + 'px'; mark.style.top = (t.top - sr.top) + 'px'; mark.style.height = t.height + 'px';
+        if (!mark.parentNode) strip.append(mark);
+      };
+      const move = (ev) => {
+        if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_START_PX) return;
+        dragging = true; fig.classList.add('dragging');
+        if (!inside(ev.clientX, ev.clientY)) { slot = null; if (mark) mark.remove(); return; }
+        slot = insertSlot(rects(), ev.clientX, ev.clientY); drawMark();
+      };
+      const finish = async (ev) => {
+        g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', finish); g.removeEventListener('pointercancel', cancel);
+        fig.classList.remove('dragging'); if (mark) mark.remove();
+        if (!dragging || slot === null || ev.type === 'pointercancel') return;
+        const ids = figs.map((f) => f.dataset.id), to = finalIndex(from, slot);
+        if (to === from) return;
+        await saveOrder(strip.closest('details').dataset.role, moveItem(ids, from, to), fig.dataset.id);
+      };
+      const cancel = (ev) => finish(ev);
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', finish); g.addEventListener('pointercancel', cancel);
+      e.preventDefault();
+    });
+  });
+  document.querySelectorAll('#linkstrip .lstrip figure[tabindex]').forEach((fig) => fig.addEventListener('keydown', async (e) => {
+    if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const strip = fig.closest('.lstrip'), ids = [...strip.querySelectorAll('figure')].map((f) => f.dataset.id), from = ids.indexOf(fig.dataset.id);
+    const to = from + (e.key === 'ArrowLeft' ? -1 : 1);
+    if (to < 0 || to >= ids.length) return;
+    await saveOrder(strip.closest('details').dataset.role, moveItem(ids, from, to), fig.dataset.id);
+  }));
+}
 async function starLinked(id, on) {
   if (!cur || !cur.slug || cur.sample) return;
   try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {primary: on}}); } catch (err) { return alert('Star failed: ' + err.message); }

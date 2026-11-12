@@ -6,6 +6,42 @@
 
 const DEFAULT_OPEN_ROLE = 'neutral-reference';
 
+const isRanked = (r) => Number.isInteger(r && r.rank);
+
+// Ranked pictures first by rank (1 = best), then the unranked ones by file name (the order every role had before ranking existed).
+function byRank(a, b) {
+  if (isRanked(a) && isRanked(b)) return a.rank - b.rank || String(a.file).localeCompare(String(b.file));
+  if (isRanked(a)) return -1;
+  if (isRanked(b)) return 1;
+  return String(a.file).localeCompare(String(b.file));
+}
+
+// The ids after taking the item at `from` and putting it at index `to` (its index in the NEW list). Out-of-range or no move: a copy.
+function moveItem(ids, from, to) {
+  const out = ids.slice();
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= out.length || to >= out.length || from === to) return out;
+  const [x] = out.splice(from, 1);
+  out.splice(to, 0, x);
+  return out;
+}
+
+// Where a dragged picture would land: the insertion slot 0..n (before the first, between two, after the last) nearest to the pointer,
+// from the thumbnails' rectangles [{left, top, width, height}] in reading order. Rows of a wrapped strip are told apart by y.
+function insertSlot(rects, x, y) {
+  if (!rects.length) return 0;
+  let best = 0, bestD = Infinity;
+  rects.forEach((r, i) => {
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const d = (x - cx) * (x - cx) + (y - cy) * (y - cy) * 4;      // a row is worth more than a column
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  const r = rects[best];
+  return x < r.left + r.width / 2 ? best : best + 1;
+}
+
+// Insertion slot -> the dragged picture's index in the new list.
+function finalIndex(from, slot) { return slot > from ? slot - 1 : slot; }
+
 // categories: /api/link-target "categories" ([{id, label, order}]); recs: the entry's linked
 // records. Returns one section per category, in order; records of an unknown role are not lost,
 // they get a section of their own at the end.
@@ -13,8 +49,8 @@ function buildSections(categories, recs, max = 10) {
   const known = new Set(categories.map((c) => c.id));
   const extra = [...new Set(recs.filter((r) => !known.has(r.role)).map((r) => r.role))].map((id) => ({ id, label: id }));
   return [...categories, ...extra].map((c) => {
-    const mine = recs.filter((r) => r.role === c.id).sort((a, b) => String(a.file).localeCompare(String(b.file)));
-    return { id: c.id, label: c.label || c.id, count: mine.length, max, full: mine.length >= max, open: c.id === DEFAULT_OPEN_ROLE, recs: mine };
+    const mine = recs.filter((r) => r.role === c.id).sort(byRank);
+    return { id: c.id, label: c.label || c.id, count: mine.length, max, full: mine.length >= max, open: c.id === DEFAULT_OPEN_ROLE, ranked: mine.some(isRanked), recs: mine };
   });
 }
 
@@ -45,4 +81,4 @@ function thumbSrc(c) {
   return c.primaryImage + (c.primaryImage.includes('?') ? '&' : '?') + 'v=' + (c.image || 0);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { buildSections, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };
+if (typeof module !== 'undefined' && module.exports) module.exports = { buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };

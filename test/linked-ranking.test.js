@@ -1,0 +1,96 @@
+'use strict';
+
+// Ranking linked pictures by drag (web/linked-sections.js helpers, web/app.js wiring): left = best.
+// The pure helpers are tested directly; the pointer wiring is checked structurally here and in a real browser (see the task text).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex } = require('../web/linked-sections.js');
+
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'web', f), 'utf8');
+const cats = [{ id: 'pose', label: 'Pose', order: 1 }, { id: 'other', label: 'Other', order: 2 }];
+const rec = (role, n, rank) => ({ id: 'a'.repeat(11) + n, role, file: `${role}-0${n}.png`, ...(rank === undefined ? {} : { rank }) });
+
+test('moveItem puts the picture at its new index and never mutates the input', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepStrictEqual(moveItem(ids, 3, 0), ['d', 'a', 'b', 'c', 'e']);
+  assert.deepStrictEqual(moveItem(ids, 0, 3), ['b', 'c', 'd', 'a', 'e']);
+  assert.deepStrictEqual(moveItem(ids, 0, 4), ['b', 'c', 'd', 'e', 'a']);
+  assert.deepStrictEqual(moveItem(ids, 4, 0), ['e', 'a', 'b', 'c', 'd']);
+  assert.deepStrictEqual(moveItem(ids, 2, 2), ids);
+  assert.deepStrictEqual(ids, ['a', 'b', 'c', 'd', 'e']);
+  for (const [f, t] of [[-1, 2], [2, -1], [5, 0], [0, 5], [1.5, 2], [1, NaN]]) assert.deepStrictEqual(moveItem(ids, f, t), ids);
+  assert.notStrictEqual(moveItem(ids, 2, 2), ids, 'a copy, not the same array');
+});
+
+test('finalIndex turns an insertion slot into the new index of the dragged picture', () => {
+  assert.strictEqual(finalIndex(3, 0), 0);      // dropped before the first
+  assert.strictEqual(finalIndex(0, 4), 3);      // dropped between the 4th and 5th: it lands at index 3
+  assert.strictEqual(finalIndex(2, 2), 2);      // dropped where it was
+  assert.strictEqual(finalIndex(2, 3), 2);      // just after itself: no move
+  assert.strictEqual(finalIndex(1, 5), 4);      // after the last of five
+});
+
+test('insertSlot finds the slot nearest the pointer, row by row', () => {
+  const r = (left, top) => ({ left, top, width: 96, height: 124 });
+  const row = [r(0, 0), r(104, 0), r(208, 0)];
+  assert.strictEqual(insertSlot(row, 10, 60), 0);        // left half of the first
+  assert.strictEqual(insertSlot(row, 90, 60), 1);        // right half of the first = between 1st and 2nd
+  assert.strictEqual(insertSlot(row, 130, 60), 1);       // left half of the second
+  assert.strictEqual(insertSlot(row, 400, 60), 3);       // beyond the last: after it
+  assert.strictEqual(insertSlot([], 5, 5), 0);
+  const two = [r(0, 0), r(104, 0), r(0, 140), r(104, 140)];   // a wrapped strip
+  assert.strictEqual(insertSlot(two, 10, 200), 2);       // second row, left: before the third
+  assert.strictEqual(insertSlot(two, 300, 200), 4);      // second row, far right: after the last
+});
+
+test('buildSections orders a ranked role by rank, unranked ones after by file name, and reports ranked', () => {
+  const s = buildSections(cats, [rec('pose', 1), rec('pose', 2, 2), rec('pose', 3, 1), rec('other', 2), rec('other', 1)]);
+  assert.deepStrictEqual(s[0].recs.map((x) => x.id.slice(-1)), ['3', '2', '1']);
+  assert.strictEqual(s[0].ranked, true);
+  assert.deepStrictEqual(s[1].recs.map((x) => x.file), ['other-01.png', 'other-02.png']);     // nobody ranked: file order as before
+  assert.strictEqual(s[1].ranked, false);
+  assert.strictEqual(isRanked({ rank: 1 }), true);
+  assert.strictEqual(isRanked({ rank: 0.5 }), false);
+  assert.strictEqual(isRanked({}), false);
+  assert.ok(byRank({ rank: 1, file: 'z' }, { file: 'a' }) < 0);
+});
+
+test('app.js wires pointer drag, the grip, the order route, feature detection and the keyboard', () => {
+  const a = read('app.js');
+  assert.match(a, /const rankable = !!t\.rankable && !ro;/);
+  assert.match(a, /aria-label="Drag to rank"/);
+  assert.match(a, /addEventListener\('pointerdown'/);
+  assert.match(a, /addEventListener\('pointermove', move\)/);
+  assert.match(a, /addEventListener\('pointerup', finish\)/);
+  assert.match(a, /setPointerCapture/);
+  assert.match(a, /const DRAG_START_PX = 6/);
+  assert.match(a, /api\(`\$\{linkBase\(\)\}\/order`, \{method: 'PUT', body: \{role, ids\}\}\)/);
+  assert.match(a, /if \(rankable\) wireRanking\(\);/);
+  assert.match(a, /e\.altKey \|\| \(e\.key !== 'ArrowLeft' && e\.key !== 'ArrowRight'\)/);
+});
+
+test('an error shows a message and the strip is redrawn from the server (the old order comes back)', () => {
+  const a = read('app.js');
+  const body = a.slice(a.indexOf('async function saveOrder'), a.indexOf('function wireRanking'));
+  assert.match(body, /Could not save the order: /);
+  assert.ok(body.indexOf('catch (err)') < body.indexOf('await showLinked(cur)'), 'showLinked runs after the catch, so success and failure both redraw from the server');
+});
+
+test('a drop outside the strip cancels, and a drop into another role is never saved', () => {
+  const a = read('app.js');
+  const body = a.slice(a.indexOf('function wireRanking'));
+  assert.match(body, /if \(!inside\(ev\.clientX, ev\.clientY\)\) \{ slot = null;/);
+  assert.match(body, /if \(!dragging \|\| slot === null \|\| ev\.type === 'pointercancel'\) return;/);
+  assert.match(body, /saveOrder\(strip\.closest\('details'\)\.dataset\.role, moveItem\(ids, from, to\), fig\.dataset\.id\)/);
+});
+
+test('the grip is a 32px touch handle that stops the page scrolling only on itself; ranks show as numbers', () => {
+  const c = read('style.css');
+  assert.match(c, /\.grip\{[^}]*width:32px;height:32px[^}]*touch-action:none/);
+  assert.match(c, /\.rnum\{/);
+  assert.match(c, /figure\.best \.rnum\{/);
+  assert.match(c, /\.dropmark\{/);
+});

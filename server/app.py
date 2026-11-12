@@ -15,7 +15,8 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
                                         (Content-Type image/png|jpeg|webp), DELETE removes it
     GET|POST /api/characters/<slug>/images   linked images per entry: list {slug, images}; POST multipart (image, role, tag, note,
                                         verdict, provenance JSON, source JSON) -> 201 record; PATCH|DELETE /<id>, GET /<id>/file
-    GET  /api/link-target               descriptor other forges use to link pictures here (forge, label, entries_path, images_path, roles, verdicts)
+    GET  /api/link-target               descriptor other forges use to link pictures here (forge, label, entries_path, images_path, roles, verdicts, rankable)
+    PUT  /api/characters/<slug>/images/order   {role, ids} -> the role's pictures ranked best first (ids = exactly that role's current ids)
     POST /api/characters/<slug>/image/generate   {seed?} -> {job_id}: render one through PromptForge
     POST /api/images/generate-missing   -> {job_id, queued}: render every character without an image, one by one
     GET  /api/image-jobs/<id>           -> {status: running|done|error, image?, error?} (batches add done/failed lists)
@@ -326,7 +327,7 @@ def link_target():
     return jsonify({"forge": "characterforge", "label": "CharacterForge", "entries_path": "/api/characters",
                     "images_path": "/api/characters/{slug}/images", "roles": list(linked_images.roles()),
                     "categories": linked_images.categories(), "max_per_role": linked_images.MAX_PER_ROLE,
-                    "verdicts": list(linked_images.VERDICTS)})
+                    "verdicts": list(linked_images.VERDICTS), "rankable": True})
 
 
 def _json_field(name, kind=dict):
@@ -389,6 +390,17 @@ def trash_restore(slug, name):
         return jsonify(linked_images.restore_trash(slug, name))
     except linked_images.RoleFull as e:
         return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/order", methods=["PUT"])
+def linked_image_order(slug):
+    try:
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise linked_images.ValidationError("JSON object body required")
+        return jsonify({"role": body.get("role"), "images": linked_images.reorder(slug, body.get("role"), body.get("ids"))})
     except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
         return _linked_error(e)
 

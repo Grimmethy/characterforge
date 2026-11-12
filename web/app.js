@@ -307,16 +307,29 @@ async function showLinked(c) {
   const rankable = !!t.rankable && !ro;
   const fig = (r, full, pos, numbered) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"${rankable ? ' tabindex="0"' : ''}${numbered && pos === 1 ? ' class="best"' : ''}>${rankable ? '<button type="button" class="grip" aria-label="Drag to rank" title="Drag to rank (or Alt+Left / Alt+Right on the picture)">⋮⋮</button>' : ''}${numbered ? `<span class="rnum" title="Rank ${pos}${pos === 1 ? ' (best)' : ''}">${pos}</span>` : ''}<img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to the trash and is deleted after 1 day">Replace</button>` : ''}`}</figure>`;
   $('linkstrip').innerHTML = buildSections(t.categories || t.roles.map((id) => ({id, label: id})), recs, t.max_per_role || 10).map((s) =>
-    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r, i) => fig(r, s.full, i + 1, s.ranked)).join('') || '<span class="muted">none yet</span>'}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
+    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r, i) => fig(r, s.full, i + 1, s.ranked)).join('') || (ro || !s.missing ? '<span class="muted">none yet</span>' : '')}${ro || !s.missing ? '' : `<button type="button" class="plusCard" data-plus="${esc(s.id)}" aria-label="Add a picture for ${esc(s.label)}: open PromptForge with matching keywords" title="${s.missing} empty slot${s.missing === 1 ? '' : 's'}: open PromptForge with the prompts filled in for ${esc(s.label)}"><svg class="plusCircle" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 10v16M10 18h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="muted">${s.missing} empty</span></button>`}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
   document.querySelectorAll('#linkstrip details').forEach((d) => d.addEventListener('toggle', () => { d.open ? openRoles.add(d.dataset.role) : openRoles.delete(d.dataset.role); }));
   document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = (e) => { if (!e.target.closest('button')) openLinked(f.dataset.id); });
   if (rankable) wireRanking();
   document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
+  document.querySelectorAll('#linkstrip [data-plus]').forEach((b) => b.onclick = () => sendToPromptForge(`${cur ? '/api/characters/' + encodeURIComponent(cur.slug) : ''}/slots/${encodeURIComponent(b.dataset.plus)}/send-to-promptforge`));
   document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
   document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
   if (reopen && recs.some((r) => r.id === reopen)) await openLinked(reopen);   // a save or a star keeps the panel open on the same picture
 }
 const openRoles = new Set([DEFAULT_OPEN_ROLE]);
+
+// ---- send to PromptForge: the server posts the hand-off (picture + prompt, or an empty slot), the browser then goes to PromptForge ----
+async function sendToPromptForge(path) {
+  if (!cur || !cur.slug) return;
+  $('linkmsg').textContent = 'Sending to PromptForge...';
+  let res;
+  try { res = await api(path, {method: 'POST', body: {}}); } catch (err) { $('linkmsg').textContent = 'Could not send to PromptForge: ' + err.message; return; }
+  const framed = window.parent !== window, go = handoffTarget(res, framed, location.hostname);
+  if (!go) { $('linkmsg').textContent = 'PromptForge answered without a usable hand-off id.'; return; }
+  $('linkmsg').textContent = 'Opening PromptForge...';
+  if (go.kind === 'message') window.parent.postMessage(go.message, '*'); else location.href = go.url;
+}
 
 // ---- ranking: drag a picture (by its grip) to another slot of its own category; the order, left to right, is best to worst ----
 const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
@@ -402,7 +415,7 @@ async function openLinked(id) {
   $('linkbig').src = `${linkBase()}/${r.id}/file`;
   $('linkSource').textContent = r.source && r.source.file ? `from ${r.source.forge || 'a forge'}: ${r.source.file}` : '';
   ['linkRole', 'linkVerdict', 'linkTag', 'linkNote'].forEach((k) => { $(k).disabled = ro; });
-  $('linkSave').hidden = ro; $('linkDel').hidden = ro;
+  $('linkSave').hidden = ro; $('linkDel').hidden = ro; $('linkSend').hidden = false;   // samples can be sent too: nothing is written here
   $('linkform').dataset.id = id;
   const role = panelSlot(linkRecs, id), strip = role && document.querySelector(`#linkstrip details[data-role="${CSS.escape(role)}"]`);
   document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel'));
@@ -417,6 +430,7 @@ $('linkform').onsubmit = async (e) => {
   await showLinked(cur);
   $('linkmsg').textContent = 'Saved.';
 };
+$('linkSend').onclick = () => { if (cur && cur.slug && $('linkform').dataset.id) sendToPromptForge(`/api/characters/${encodeURIComponent(cur.slug)}/images/${encodeURIComponent($('linkform').dataset.id)}/send-to-promptforge`); };
 $('linkDel').onclick = async () => {
   if (!cur || !cur.slug || cur.sample || !confirm('Remove this picture? It is deleted after 1 day. The neutral image and the source picture are not touched.')) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'DELETE'}); } catch (err) { return alert('Remove failed: ' + err.message); }

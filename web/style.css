@@ -47,3 +47,5 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 .lstrip figure.best .rnum{background:#c9a227;color:#1a1d21}.lstrip figure.best img{outline:2px solid #c9a227}
 .lstrip figure.dragging{opacity:.5;transform:scale(1.04)}.lstrip .dropmark{position:absolute;width:3px;border-radius:2px;background:var(--acc);pointer-events:none;z-index:3}
 .lstrip figure:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+.lstrip .plusCard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:96px;min-height:96px;border:2px dashed var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}.lstrip .plusCard:hover,.lstrip .plusCard:focus-visible{border-color:var(--acc)}.plusCircle{width:36px;height:36px}

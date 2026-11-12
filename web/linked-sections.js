@@ -50,7 +50,7 @@ function buildSections(categories, recs, max = 10) {
   const extra = [...new Set(recs.filter((r) => !known.has(r.role)).map((r) => r.role))].map((id) => ({ id, label: id }));
   return [...categories, ...extra].map((c) => {
     const mine = recs.filter((r) => r.role === c.id).sort(byRank);
-    return { id: c.id, label: c.label || c.id, count: mine.length, max, full: mine.length >= max, open: c.id === DEFAULT_OPEN_ROLE, ranked: mine.some(isRanked), recs: mine };
+    return { id: c.id, label: c.label || c.id, count: mine.length, max, missing: Math.max(0, max - mine.length), full: mine.length >= max, open: c.id === DEFAULT_OPEN_ROLE, ranked: mine.some(isRanked), recs: mine };
   });
 }
 
@@ -59,6 +59,21 @@ function buildSections(categories, recs, max = 10) {
 function panelSlot(recs, id) {
   const r = (recs || []).find((x) => x.id === id);
   return r ? r.role : null;
+}
+
+// What the browser does after the server posted a hand-off to PromptForge (res = {id, url, pf_port}). Framed in the dashboard: ask the dashboard to
+// switch to the PromptForge tab (the dashboard then hands the id to the PromptForge frame). Standalone: go to PromptForge's own page.
+function handoffTarget(res, framed, host) {
+  if (!res || !/^[A-Za-z0-9_-]{6,64}$/.test(String(res.id || ''))) return null;
+  if (framed) return { kind: 'message', message: { type: 'forge-navigate', tab: 'promptforge', handoff: res.id } };
+  return { kind: 'url', url: `http://${host || 'localhost'}:${res.pf_port || 7430}/?handoff=${encodeURIComponent(res.id)}` };
+}
+
+// How many blank cards each role needs: max minus the pictures it has (0 at the cap or over it). roles: ids; returns {role: n}.
+function emptySlots(recs, roles, max = 10) {
+  const out = {};
+  for (const role of roles) out[role] = Math.max(0, max - (recs || []).filter((r) => r.role === role).length);
+  return out;
 }
 
 function headerText(s) { return `${s.label} ${s.count}/${s.max}`; }
@@ -81,4 +96,4 @@ function thumbSrc(c) {
   return c.primaryImage + (c.primaryImage.includes('?') ? '&' : '?') + 'v=' + (c.image || 0);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };
+if (typeof module !== 'undefined' && module.exports) module.exports = { emptySlots, handoffTarget, buildSections, byRank, isRanked, moveItem, insertSlot, finalIndex, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };

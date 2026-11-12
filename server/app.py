@@ -53,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import archetypes, drafts, handoff_client, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -403,6 +403,38 @@ def linked_image_order(slug):
         return jsonify({"role": body.get("role"), "images": linked_images.reorder(slug, body.get("role"), body.get("ids"))})
     except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
         return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/<image_id>/send-to-promptforge", methods=["POST"])
+def linked_image_send(slug, image_id):
+    """Send one linked picture (and its prompt) to PromptForge to tweak; samples may be sent (nothing is written here)."""
+    try:
+        rec = next((r for r in linked_images.list_images(slug) if r["id"] == linked_images._check_id(image_id)), None)
+        if rec is None:
+            raise linked_images.NotFound("no such linked image")
+        path = linked_images.file_path(slug, image_id)
+        with open(path, "rb") as fh:
+            data = fh.read()
+        payload = handoff_client.image_payload(rec, store.get(slug) or {}, store.slugify(slug))
+        return jsonify(handoff_client.send(payload, data, os.path.splitext(path)[1].lower())), 201
+    except (linked_images.ValidationError, linked_images.NotFound) as e:
+        return _linked_error(e)
+    except (handoff_client.SendError, OSError) as e:
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/characters/<slug>/slots/<role>/send-to-promptforge", methods=["POST"])
+def linked_slot_send(slug, role):
+    """Send an empty library slot to PromptForge: it builds the prompt from the entry and the role's keywords."""
+    try:
+        if role not in linked_images.roles():
+            raise linked_images.ValidationError("unknown role")
+        recs = linked_images.list_images(slug)                 # also checks that the entry exists
+        return jsonify(handoff_client.send(handoff_client.slot_payload(store.slugify(slug), role, recs))), 201
+    except (linked_images.ValidationError, linked_images.NotFound) as e:
+        return _linked_error(e)
+    except handoff_client.SendError as e:
+        return jsonify({"error": str(e)}), 502
 
 
 @app.route("/api/characters/<slug>/images/<image_id>", methods=["PATCH", "DELETE"])

@@ -292,6 +292,8 @@ async function linkTarget() { return linkMeta || (linkMeta = await api('/api/lin
 function linkBase() { return `/api/characters/${encodeURIComponent(cur.slug)}/images`; }
 async function showLinked(c) {
   const box = $('linkbox');
+  const reopen = $('linkform').hidden ? null : $('linkform').dataset.id;   // the open picture, put back after the rebuild
+  $('linkformHome').appendChild($('linkform'));                              // the form must leave linkstrip before its innerHTML is rebuilt
   $('linkform').hidden = true;
   box.hidden = !c;
   if (!c) return;
@@ -310,6 +312,7 @@ async function showLinked(c) {
   document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
   document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
   document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
+  if (reopen && recs.some((r) => r.id === reopen)) await openLinked(reopen);   // a save or a star keeps the panel open on the same picture
 }
 const openRoles = new Set([DEFAULT_OPEN_ROLE]);
 async function starLinked(id, on) {
@@ -343,17 +346,24 @@ async function openLinked(id) {
   $('linkSource').textContent = r.source && r.source.file ? `from ${r.source.forge || 'a forge'}: ${r.source.file}` : '';
   ['linkRole', 'linkVerdict', 'linkTag', 'linkNote'].forEach((k) => { $(k).disabled = ro; });
   $('linkSave').hidden = ro; $('linkDel').hidden = ro;
-  $('linkform').dataset.id = id; $('linkform').hidden = false;
+  $('linkform').dataset.id = id;
+  const role = panelSlot(linkRecs, id), strip = role && document.querySelector(`#linkstrip details[data-role="${CSS.escape(role)}"]`);
+  document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel'));
+  if (strip) { strip.open = true; strip.classList.add('haspanel'); openRoles.add(role); strip.querySelector('.lstrip').after($('linkform')); }   // directly under the picture's own category; haspanel gives that section the full row
+  $('linkform').hidden = false;
+  $('linkform').scrollIntoView({block: 'nearest'});
 }
 $('linkform').onsubmit = async (e) => {
   e.preventDefault();
   if (!cur || !cur.slug || cur.sample) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'PATCH', body: {role: $('linkRole').value, tag: $('linkTag').value, note: $('linkNote').value, verdict: $('linkVerdict').value}}); } catch (err) { return alert('Save failed: ' + err.message); }
   await showLinked(cur);
+  $('linkmsg').textContent = 'Saved.';
 };
 $('linkDel').onclick = async () => {
   if (!cur || !cur.slug || cur.sample || !confirm('Remove this picture? It is deleted after 1 day. The neutral image and the source picture are not touched.')) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'DELETE'}); } catch (err) { return alert('Remove failed: ' + err.message); }
+  $('linkform').hidden = true;   // a removed picture's panel closes; showLinked below must not reopen it
   await showLinked(cur);
 };
-$('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };
+$('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel')); document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };

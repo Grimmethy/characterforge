@@ -3,13 +3,15 @@
 Storage (inside images.IMAGES_DIR, resolved at call time):
   images/<slug>/linked/<role>-<NN>.<ext>   the picture (NN = lowest free 01..10 for that role)
   images/<slug>/linked/<role>-<NN>.json     its record (older records are <id>.<ext> / <id>.json and keep working)
-  images/<slug>/linked/.history/            pictures and records replaced by a newer one (never deleted)
+  images/<slug>/linked/.trash/              pictures and records that were removed or replaced, named <stamp>-<file> (the stamp is the
+                                            millisecond time they were trashed); purge_trash() deletes them after one day
+  images/<slug>/linked/.history/            older replaced pictures from before the trash existed (no longer written, never touched)
 
 A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, parts}; id is
 12 lowercase hex chars and lives inside the record. Roles come from data/image-categories.json (at most
 MAX_PER_ROLE linked images per role). parts is reserved for the future character creator and stored verbatim. Nothing here reads, writes or deletes the neutral reference files, and no
-function deletes anything it did not create: remove() deletes exactly the one picture and record it
-is asked for. Routes and the link-target descriptor are built on top of this module elsewhere.
+function deletes anything it did not create: remove() moves exactly the one picture and record it
+is asked for into .trash, and only purge_trash() deletes (files in a .trash folder older than a day). Routes and the link-target descriptor are built on top of this module elsewhere.
 """
 
 import json
@@ -27,6 +29,9 @@ VERDICTS = ("approved", "rejected", "needs-work")
 EDITABLE = ("role", "tag", "note", "verdict", "primary", "parts")
 MAX_PER_ROLE = 10
 HISTORY = ".history"
+TRASH = ".trash"
+TRASH_MAX_AGE_S = 86400          # one day: trashed pictures are deleted after this
+_TRASH_NAME = re.compile(r"^(\d{13})-([A-Za-z0-9_.-]+)$")
 _ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -161,9 +166,9 @@ def _free_name(d, role, ext):
     raise ValidationError("no free number left for %s" % role)
 
 
-def _archive(d, rec):
-    """Move a record's picture and record file into .history/ (never deleted)."""
-    h = os.path.join(d, HISTORY)
+def _to_trash(d, rec):
+    """Move a record's picture and record file into .trash/ with a stamp prefix; purge_trash() deletes them a day later."""
+    h = os.path.join(d, TRASH)
     os.makedirs(h, exist_ok=True)
     stamp = "%d" % int(time.time() * 1000)
     shutil.move(os.path.join(d, rec["file"]), os.path.join(h, stamp + "-" + rec["file"]))
@@ -197,7 +202,7 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
     """Store one picture and its record; returns the record.
 
     Raises ValidationError, NotFound, ReadOnlyEntry, and RoleFull when the role already holds MAX_PER_ROLE pictures and
-    replace (the id of one of them) was not given; with replace that one record moves to .history/ and the new one takes its place."""
+    replace (the id of one of them) was not given; with replace that one record moves to .trash/ and the new one takes its place."""
     _entry(slug, write=True)
     ext = (ext or "").lower()
     if ext not in images.EXTS:
@@ -218,7 +223,7 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
         old = next((r for r in same if r["id"] == _check_id(replace)), None)
         if not old:
             raise NotFound("no linked image with that id in role %s" % role)
-        _archive(d, old)
+        _to_trash(d, old)
     elif len(same) >= MAX_PER_ROLE:
         raise RoleFull(role, sorted(same, key=lambda r: r["file"]))
     image_id = uuid.uuid4().hex[:12]
@@ -271,15 +276,98 @@ def update(slug, image_id, **fields):
 
 
 def remove(slug, image_id):
-    """Delete exactly this linked picture and its record; returns the id. Nothing else is touched."""
+    """Remove exactly this linked picture and its record (into .trash, deleted after a day); returns the id. Nothing else is touched."""
     _entry(slug, write=True)
     d = _dir(slug)
     rec = _read(d, _check_id(image_id))
     if not rec:
         raise NotFound("no such linked image")
-    os.remove(os.path.join(d, rec["file"]))
-    os.remove(os.path.join(d, _jname(rec)))
+    _to_trash(d, rec)
     return image_id
+
+
+def _trash_dirs():
+    """[(slug, path of its linked/.trash folder)] for every entry folder that has one."""
+    root = images.IMAGES_DIR
+    out = []
+    if os.path.isdir(root):
+        for slug in sorted(os.listdir(root)):
+            t = os.path.join(root, slug, "linked", TRASH)
+            if os.path.isdir(t):
+                out.append((slug, t))
+    return out
+
+
+def purge_trash(max_age_s=TRASH_MAX_AGE_S, now=None):
+    """Delete every file in a .trash folder whose stamp prefix is older than max_age_s; returns [{slug, file, bytes}] for what it deleted.
+
+    The age comes from the stamp in the name, never from the file time. Only files directly inside a linked/.trash folder
+    whose name has a stamp prefix are ever touched: nothing else (pictures, records, neutral.png, .history) is."""
+    now_ms = (time.time() if now is None else now) * 1000
+    gone = []
+    for slug, t in _trash_dirs():
+        for name in sorted(os.listdir(t)):
+            m = _TRASH_NAME.match(name)
+            path = os.path.join(t, name)
+            if not m or not os.path.isfile(path):
+                continue
+            if now_ms - int(m.group(1)) > max_age_s * 1000:
+                size = os.path.getsize(path)
+                os.remove(path)
+                gone.append({"slug": slug, "file": name, "bytes": size})
+    return gone
+
+
+def list_trash(now=None):
+    """Trashed pictures, newest first: [{slug, name, role, tag, size, age_s}] (a picture without its record still lists, with role None)."""
+    now_s = time.time() if now is None else now
+    out = []
+    for slug, t in _trash_dirs():
+        for name in sorted(os.listdir(t)):
+            m = _TRASH_NAME.match(name)
+            if not m or os.path.splitext(name)[1].lower() not in images.EXTS:
+                continue
+            rec = {}
+            try:
+                with open(os.path.join(t, os.path.splitext(name)[0] + ".json"), encoding="utf-8") as fh:
+                    rec = json.load(fh)
+            except (OSError, ValueError):
+                pass
+            out.append({"slug": slug, "name": name, "role": rec.get("role"), "tag": rec.get("tag", ""),
+                        "size": os.path.getsize(os.path.join(t, name)), "age_s": max(0, int(now_s - int(m.group(1)) / 1000))})
+    out.sort(key=lambda r: r["age_s"])
+    return out
+
+
+def restore_trash(slug, name):
+    """Put one trashed picture (its file name in .trash, stamp included) back into its role; returns the restored record.
+
+    NotFound when it is not there (already purged), RoleFull when its role holds MAX_PER_ROLE pictures again, ReadOnlyEntry for a sample.
+    If its old file name was reused meanwhile it gets the lowest free number."""
+    _entry(slug, write=True)
+    m = _TRASH_NAME.match(name or "")
+    if not m or os.path.splitext(name)[1].lower() not in images.EXTS:
+        raise ValidationError("not a trashed picture name")
+    d = _dir(slug)
+    t = os.path.join(d, TRASH)
+    pic, jpath = os.path.join(t, name), os.path.join(t, os.path.splitext(name)[0] + ".json")
+    if not os.path.isfile(pic) or not os.path.isfile(jpath):
+        raise NotFound("that picture is no longer in the trash")
+    with open(jpath, encoding="utf-8") as fh:
+        rec = json.load(fh)
+    same = [r for _, r in _scan(d) if r.get("role") == rec.get("role")]
+    if len(same) >= MAX_PER_ROLE:
+        raise RoleFull(rec.get("role"), sorted(same, key=lambda r: r["file"]))
+    ext = os.path.splitext(rec["file"])[1]
+    stem = os.path.splitext(rec["file"])[0]
+    if os.path.exists(os.path.join(d, stem + ext)) or os.path.exists(os.path.join(d, stem + ".json")):
+        stem = _free_name(d, rec["role"], ext)
+    rec["file"] = stem + ext
+    os.makedirs(d, exist_ok=True)
+    shutil.move(pic, os.path.join(d, rec["file"]))
+    _write(d, rec)
+    os.remove(jpath)
+    return rec
 
 
 def random_image(group_slug, role=None, seed=None):

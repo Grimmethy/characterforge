@@ -57,7 +57,7 @@ class RoleTests(Base):
         L.remove(SLUG, old)
         self.assertFalse(os.path.exists(os.path.join(d, old + ".png")))
 
-    def test_cap_of_ten_and_replace_moves_the_old_pair_to_history(self):
+    def test_cap_of_ten_and_replace_moves_the_old_pair_to_trash(self):
         recs = [L.add(SLUG, png(i), ".png", "expression") for i in range(10)]
         with self.assertRaises(L.RoleFull) as cm:
             L.add(SLUG, png(99), ".png", "expression")
@@ -70,9 +70,9 @@ class RoleTests(Base):
         ids = [r["id"] for r in L.list_images(SLUG)]
         self.assertNotIn(target["id"], ids)
         self.assertIn(new["id"], ids)
-        hist = os.listdir(os.path.join(self.dir, SLUG, "linked", ".history"))
+        hist = os.listdir(os.path.join(self.dir, SLUG, "linked", ".trash"))
         self.assertEqual(sorted(x.split("-", 1)[1] for x in hist), ["expression-04.json", "expression-04.png"])
-        with open(os.path.join(self.dir, SLUG, "linked", ".history", [h for h in hist if h.endswith(".png")][0]), "rb") as fh:
+        with open(os.path.join(self.dir, SLUG, "linked", ".trash", [h for h in hist if h.endswith(".png")][0]), "rb") as fh:
             self.assertEqual(fh.read(), png(3))
         with self.assertRaises(L.NotFound):
             L.add(SLUG, png(1), ".png", "expression", replace="ffffffffffff")

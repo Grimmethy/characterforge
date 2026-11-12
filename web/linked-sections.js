@@ -28,7 +28,7 @@ function uploadFields(role, replaceId) {
 }
 
 function replaceMessage(old, created) {
-  return `Replaced ${old.file} with ${created.file}. The old file and its record went to history (linked/.history); nothing was deleted.`;
+  return `Replaced ${old.file} with ${created.file}. The old file and its record went to the trash (linked/.trash) and are deleted after 1 day.`;
 }
 
 // Sidebar thumbnail: the entry's primaryImage (starred linked picture, else neutral, else the

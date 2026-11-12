@@ -7,7 +7,8 @@ Storage (inside images.IMAGES_DIR, resolved at call time):
                                             millisecond time they were trashed); purge_trash() deletes them after one day
   images/<slug>/linked/.history/            older replaced pictures from before the trash existed (no longer written, never touched)
 
-A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, parts}; id is
+A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, parts, rank?}; rank (1 = best) is
+set only by reorder() and the add/replace/role-change rules below, never by update(); id is
 12 lowercase hex chars and lives inside the record. Roles come from data/image-categories.json (at most
 MAX_PER_ROLE linked images per role). parts is reserved for the future character creator and stored verbatim. Nothing here reads, writes or deletes the neutral reference files, and no
 function deletes anything it did not create: remove() moves exactly the one picture and record it
@@ -155,7 +156,27 @@ def list_images(slug):
     _entry(slug)
     recs = [r for _, r in _scan(_dir(slug))]
     recs.sort(key=lambda r: (r.get("linkedAt") or 0, r["id"]), reverse=True)
-    return recs
+    return _rank_order(recs)
+
+
+def _rank_order(recs):
+    """Within each role: ranked records by rank ascending, then the unranked ones in the order they already have (newest first).
+
+    Every record of a role keeps the list positions that role already occupied, so a list nobody has ranked comes back exactly as before."""
+    out = list(recs)
+    for role in {r.get("role") for r in recs}:
+        slots = [i for i, r in enumerate(out) if r.get("role") == role]
+        mine = [out[i] for i in slots]
+        ranked = sorted((r for r in mine if isinstance(r.get("rank"), int)), key=lambda r: (r["rank"], r["id"]))
+        for i, r in zip(slots, ranked + [r for r in mine if not isinstance(r.get("rank"), int)]):
+            out[i] = r
+    return out
+
+
+def _next_rank(d, role, skip_id=None):
+    """rank for a record joining a role: highest rank there + 1 when any record of the role is ranked, else None (the role stays unranked)."""
+    ranks = [r["rank"] for _, r in _scan(d) if r.get("role") == role and r.get("id") != skip_id and isinstance(r.get("rank"), int)]
+    return max(ranks) + 1 if ranks else None
 
 
 def _free_name(d, role, ext):
@@ -226,12 +247,19 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
         _to_trash(d, old)
     elif len(same) >= MAX_PER_ROLE:
         raise RoleFull(role, sorted(same, key=lambda r: r["file"]))
+    rank = None
+    if replace:
+        rank = old.get("rank") if isinstance(old.get("rank"), int) else None     # the new picture takes the old one's place in the order
+    else:
+        rank = _next_rank(d, role)
     image_id = uuid.uuid4().hex[:12]
     stem = _free_name(d, role, ext)
     rec = {"id": image_id, "file": stem + ext, "role": role, "tag": _text(tag, "tag"), "note": _text(note, "note"),
            "verdict": verdict, "provenance": provenance or {},
            "source": {"forge": str((source or {}).get("forge", "")), "file": str((source or {}).get("file", ""))},
            "linkedAt": time.time(), "primary": False, "parts": parts}
+    if rank is not None:
+        rec["rank"] = rank
     with open(os.path.join(d, rec["file"]), "wb") as fh:
         fh.write(data_bytes)
     _write(d, rec)
@@ -270,9 +298,43 @@ def update(slug, image_id, **fields):
                 if other["id"] != rec["id"] and other.get("primary"):
                     other["primary"] = False
                     _write(d, other)
+    if "role" in fields and fields["role"] != rec.get("role"):
+        rank = _next_rank(d, fields["role"], skip_id=rec["id"])               # joins the end of the new role's order
+        rec.pop("rank", None)
+        if rank is not None:
+            rec["rank"] = rank
     rec.update(fields)
     _write(d, rec)
     return rec
+
+
+def reorder(slug, role, ids):
+    """Set the order of one role's pictures: ids must be exactly the ids currently in that role (no missing, extra or repeated one).
+
+    Writes rank 1..n in that order and returns the role's records in the new order. All or nothing: nothing is written when the check
+    fails, and if a write fails part way the records already written are put back. Files, ids and other roles are never touched."""
+    _entry(slug, write=True)
+    _check_choice(role, roles(), "role")
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValidationError("ids must be a list of image ids")
+    d = _dir(slug)
+    mine = {r["id"]: r for _, r in _scan(d) if r.get("role") == role}
+    wanted = [_check_id(i) for i in ids]
+    if len(set(wanted)) != len(wanted) or set(wanted) != set(mine):
+        raise ValidationError("ids must be exactly the %d pictures currently in %s, each once" % (len(mine), role))
+    before = {i: dict(mine[i]) for i in wanted}
+    done = []
+    try:
+        for n, i in enumerate(wanted, 1):
+            rec = dict(mine[i])
+            rec["rank"] = n
+            _write(d, rec)
+            done.append(i)
+    except OSError:
+        for i in done:
+            _write(d, before[i])
+        raise
+    return [dict(mine[i], rank=n) for n, i in enumerate(wanted, 1)]
 
 
 def remove(slug, image_id):

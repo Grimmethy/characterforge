@@ -18,6 +18,13 @@ function buildSections(categories, recs, max = 10) {
   });
 }
 
+// Where the info panel opens: the role section of the record with this id (null when there is no such record), so the panel sits
+// directly under the category the clicked picture belongs to.
+function panelSlot(recs, id) {
+  const r = (recs || []).find((x) => x.id === id);
+  return r ? r.role : null;
+}
+
 function headerText(s) { return `${s.label} ${s.count}/${s.max}`; }
 
 // The form fields for adding a file straight into a role; replaceId swaps one existing record.
@@ -38,4 +45,4 @@ function thumbSrc(c) {
   return c.primaryImage + (c.primaryImage.includes('?') ? '&' : '?') + 'v=' + (c.image || 0);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { buildSections, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };
+if (typeof module !== 'undefined' && module.exports) module.exports = { buildSections, panelSlot, headerText, uploadFields, replaceMessage, thumbSrc, DEFAULT_OPEN_ROLE };

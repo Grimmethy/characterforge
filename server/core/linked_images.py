@@ -204,7 +204,37 @@ def _parts(value):
     return value
 
 
+_PRIMARY_CACHE = {}          # slug -> (key, primary_image result); see primary_image
+
+
+def _primary_key(slug):
+    """(mtime_ns of the linked folder, number of record files in it); (0, 0) while the folder does not exist."""
+    d = _dir(slug)
+    try:
+        mtime = os.stat(d).st_mtime_ns
+    except OSError:
+        return (0, 0)
+    return (mtime, sum(1 for n in os.listdir(d) if n.endswith(".json")))
+
+
+def _invalidate(slug):
+    """Drop the cached primary_image of slug; every writer in this module calls it after writing."""
+    _PRIMARY_CACHE.pop(store.slugify(slug), None)
+
+
 def primary_image(slug):
+    """URL of the entry's primary picture, memoised per slug: reused while the linked folder's (mtime_ns, record-file count) is unchanged."""
+    k = store.slugify(slug)
+    key = _primary_key(slug)
+    hit = _PRIMARY_CACHE.get(k)
+    if hit and hit[0] == key:
+        return hit[1]
+    result = _primary_image_uncached(slug)
+    _PRIMARY_CACHE[k] = (key, result)
+    return result
+
+
+def _primary_image_uncached(slug):
     """URL of the entry's primary picture: starred linked record, else neutral.png, else the oldest linked one, else None."""
     base = "/api/characters/%s" % store.slugify(slug)
     recs = [r for _, r in _scan(_dir(slug))]
@@ -245,6 +275,7 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
         if not old:
             raise NotFound("no linked image with that id in role %s" % role)
         _to_trash(d, old)
+        _invalidate(slug)
     elif len(same) >= MAX_PER_ROLE:
         raise RoleFull(role, sorted(same, key=lambda r: r["file"]))
     rank = None
@@ -263,6 +294,7 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
     with open(os.path.join(d, rec["file"]), "wb") as fh:
         fh.write(data_bytes)
     _write(d, rec)
+    _invalidate(slug)
     return rec
 
 
@@ -305,6 +337,7 @@ def update(slug, image_id, **fields):
             rec["rank"] = rank
     rec.update(fields)
     _write(d, rec)
+    _invalidate(slug)
     return rec
 
 
@@ -334,6 +367,7 @@ def reorder(slug, role, ids):
         for i in done:
             _write(d, before[i])
         raise
+    _invalidate(slug)
     return [dict(mine[i], rank=n) for n, i in enumerate(wanted, 1)]
 
 
@@ -345,6 +379,7 @@ def remove(slug, image_id):
     if not rec:
         raise NotFound("no such linked image")
     _to_trash(d, rec)
+    _invalidate(slug)
     return image_id
 
 
@@ -429,6 +464,7 @@ def restore_trash(slug, name):
     shutil.move(pic, os.path.join(d, rec["file"]))
     _write(d, rec)
     os.remove(jpath)
+    _invalidate(slug)
     return rec
 
 

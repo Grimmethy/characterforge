@@ -50,6 +50,7 @@
       <div class="muted" id="linkmsg"></div>
       <div id="linkstrip"></div>
       <input type="file" id="linkFile" accept="image/png,image/jpeg,image/webp" hidden>
+      <div id="linkformHome">
       <form id="linkform" hidden>
         <img id="linkbig" alt="">
         <div class="linkfields">
@@ -59,10 +60,13 @@
           <label>Note <textarea id="linkNote" rows="2"></textarea></label>
           <div class="muted" id="linkSource"></div>
           <button type="submit" class="small" id="linkSave">Save</button>
+          <button type="button" class="small" id="linkSend" title="Open this picture and its prompt in PromptForge to tweak it">🎨 Send to PromptForge</button>
           <button type="button" class="small" id="linkDel">Remove</button>
           <button type="button" class="small" id="linkClose">Close</button>
         </div>
       </form>
+      </div>
+      <div id="linkzoom" data-mode="fit" hidden><img alt="" title="Click to see it at full size; click outside or press Esc to close"></div>
     </div>
     <details open class="seedbox"><summary>Interview</summary>
       <textarea id="seed" rows="3" placeholder="Seed idea, e.g. 'a grumpy dwarf lighthouse keeper who secretly writes love poems'"></textarea>

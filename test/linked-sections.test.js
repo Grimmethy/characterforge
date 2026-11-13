@@ -35,10 +35,11 @@ test('upload fields carry the role and only add replace when one is chosen', () 
   assert.deepStrictEqual(r[r.length - 1], ['replace', 'abc123abc123']);
 });
 
-test('replace message says the old file went to history and nothing was deleted', () => {
+test('replace message says the old file went to the trash and is deleted after 1 day', () => {
   const m = replaceMessage({ file: 'pose-04.png' }, { file: 'pose-04.png' });
-  assert.match(m, /went to history/);
-  assert.match(m, /nothing was deleted/);
+  assert.match(m, /went to the trash/);
+  assert.match(m, /deleted after 1 day/);
+  assert.doesNotMatch(m, /nothing was deleted/);
 });
 
 test('sidebar thumbnail follows primaryImage and keeps the placeholder when there is none', () => {

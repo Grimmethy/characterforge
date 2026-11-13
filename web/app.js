@@ -292,6 +292,8 @@ async function linkTarget() { return linkMeta || (linkMeta = await api('/api/lin
 function linkBase() { return `/api/characters/${encodeURIComponent(cur.slug)}/images`; }
 async function showLinked(c) {
   const box = $('linkbox');
+  const reopen = $('linkform').hidden ? null : $('linkform').dataset.id;   // the open picture, put back after the rebuild
+  $('linkformHome').appendChild($('linkform'));                              // the form must leave linkstrip before its innerHTML is rebuilt
   $('linkform').hidden = true;
   box.hidden = !c;
   if (!c) return;
@@ -302,16 +304,87 @@ async function showLinked(c) {
   linkRecs = recs;
   const t = await linkTarget(), ro = !!c.sample;
   $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - add a file to a role below, or use Assign to... in another forge)';
-  const fig = (r, full) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"><img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to history">Replace</button>` : ''}`}</figure>`;
+  const rankable = !!t.rankable && !ro;
+  const fig = (r, full, pos, numbered) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"${rankable ? ' tabindex="0"' : ''}${numbered && pos === 1 ? ' class="best"' : ''}>${rankable ? '<button type="button" class="grip" aria-label="Drag to rank" title="Drag to rank (or Alt+Left / Alt+Right on the picture)">⋮⋮</button>' : ''}${numbered ? `<span class="rnum" title="Rank ${pos}${pos === 1 ? ' (best)' : ''}">${pos}</span>` : ''}<img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to the trash and is deleted after 1 day">Replace</button>` : ''}`}</figure>`;
   $('linkstrip').innerHTML = buildSections(t.categories || t.roles.map((id) => ({id, label: id})), recs, t.max_per_role || 10).map((s) =>
-    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r) => fig(r, s.full)).join('') || '<span class="muted">none yet</span>'}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
+    `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r, i) => fig(r, s.full, i + 1, s.ranked)).join('') || (ro || !s.missing ? '<span class="muted">none yet</span>' : '')}${ro || !s.missing ? '' : `<button type="button" class="plusCard" data-plus="${esc(s.id)}" aria-label="Add a picture for ${esc(s.label)}: open PromptForge with matching keywords" title="${s.missing} empty slot${s.missing === 1 ? '' : 's'}: open PromptForge with the prompts filled in for ${esc(s.label)}"><svg class="plusCircle" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 10v16M10 18h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="muted">${s.missing} empty</span></button>`}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
   document.querySelectorAll('#linkstrip details').forEach((d) => d.addEventListener('toggle', () => { d.open ? openRoles.add(d.dataset.role) : openRoles.delete(d.dataset.role); }));
   document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = (e) => { if (!e.target.closest('button')) openLinked(f.dataset.id); });
+  if (rankable) wireRanking();
   document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
+  document.querySelectorAll('#linkstrip [data-plus]').forEach((b) => b.onclick = () => sendToPromptForge(`${cur ? '/api/characters/' + encodeURIComponent(cur.slug) : ''}/slots/${encodeURIComponent(b.dataset.plus)}/send-to-promptforge`));
   document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
   document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
+  if (reopen && recs.some((r) => r.id === reopen)) await openLinked(reopen);   // a save or a star keeps the panel open on the same picture
 }
 const openRoles = new Set([DEFAULT_OPEN_ROLE]);
+
+// ---- send to PromptForge: the server posts the hand-off (picture + prompt, or an empty slot), the browser then goes to PromptForge ----
+async function sendToPromptForge(path) {
+  if (!cur || !cur.slug) return;
+  $('linkmsg').textContent = 'Sending to PromptForge...';
+  let res;
+  try { res = await api(path, {method: 'POST', body: {}}); } catch (err) { $('linkmsg').textContent = 'Could not send to PromptForge: ' + err.message; return; }
+  const framed = window.parent !== window, go = handoffTarget(res, framed, location.hostname);
+  if (!go) { $('linkmsg').textContent = 'PromptForge answered without a usable hand-off id.'; return; }
+  $('linkmsg').textContent = 'Opening PromptForge...';
+  if (go.kind === 'message') window.parent.postMessage(go.message, '*'); else location.href = go.url;
+}
+
+// ---- ranking: drag a picture (by its grip) to another slot of its own category; the order, left to right, is best to worst ----
+const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
+async function saveOrder(role, ids, focusId) {
+  try { await api(`${linkBase()}/order`, {method: 'PUT', body: {role, ids}}); $('linkmsg').textContent = 'Order saved (left = best).'; }
+  catch (err) { $('linkmsg').textContent = 'Could not save the order: ' + err.message; }
+  await showLinked(cur);                                    // always show what the server holds (also restores the old order on an error)
+  const f = focusId && document.querySelector(`#linkstrip figure[data-id="${focusId}"]`);
+  if (f) f.focus();
+}
+function wireRanking() {
+  document.querySelectorAll('#linkstrip .grip').forEach((g) => {
+    g.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const fig = g.closest('figure'), strip = fig.closest('.lstrip');
+      const figs = [...strip.querySelectorAll('figure')], from = figs.indexOf(fig);
+      const start = {x: e.clientX, y: e.clientY};
+      let dragging = false, slot = from, mark = null;
+      g.setPointerCapture(e.pointerId);
+      const rects = () => figs.map((f) => { const r = f.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width, height: r.height}; });
+      const inside = (x, y) => { const r = strip.getBoundingClientRect(); return x >= r.left - DRAG_CANCEL_MARGIN && x <= r.right + DRAG_CANCEL_MARGIN && y >= r.top - DRAG_CANCEL_MARGIN && y <= r.bottom + DRAG_CANCEL_MARGIN; };
+      const drawMark = () => {
+        mark = mark || Object.assign(document.createElement('div'), {className: 'dropmark'});
+        const rs = rects(), sr = strip.getBoundingClientRect(), t = rs[Math.min(slot, rs.length - 1)];
+        mark.style.left = ((slot >= rs.length ? t.left + t.width : t.left) - sr.left - 3) + 'px'; mark.style.top = (t.top - sr.top) + 'px'; mark.style.height = t.height + 'px';
+        if (!mark.parentNode) strip.append(mark);
+      };
+      const move = (ev) => {
+        if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_START_PX) return;
+        dragging = true; fig.classList.add('dragging');
+        if (!inside(ev.clientX, ev.clientY)) { slot = null; if (mark) mark.remove(); return; }
+        slot = insertSlot(rects(), ev.clientX, ev.clientY); drawMark();
+      };
+      const finish = async (ev) => {
+        g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', finish); g.removeEventListener('pointercancel', cancel);
+        fig.classList.remove('dragging'); if (mark) mark.remove();
+        if (!dragging || slot === null || ev.type === 'pointercancel') return;
+        const ids = figs.map((f) => f.dataset.id), to = finalIndex(from, slot);
+        if (to === from) return;
+        await saveOrder(strip.closest('details').dataset.role, moveItem(ids, from, to), fig.dataset.id);
+      };
+      const cancel = (ev) => finish(ev);
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', finish); g.addEventListener('pointercancel', cancel);
+      e.preventDefault();
+    });
+  });
+  document.querySelectorAll('#linkstrip .lstrip figure[tabindex]').forEach((fig) => fig.addEventListener('keydown', async (e) => {
+    if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const strip = fig.closest('.lstrip'), ids = [...strip.querySelectorAll('figure')].map((f) => f.dataset.id), from = ids.indexOf(fig.dataset.id);
+    const to = from + (e.key === 'ArrowLeft' ? -1 : 1);
+    if (to < 0 || to >= ids.length) return;
+    await saveOrder(strip.closest('details').dataset.role, moveItem(ids, from, to), fig.dataset.id);
+  }));
+}
 async function starLinked(id, on) {
   if (!cur || !cur.slug || cur.sample) return;
   try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {primary: on}}); } catch (err) { return alert('Star failed: ' + err.message); }
@@ -342,18 +415,31 @@ async function openLinked(id) {
   $('linkbig').src = `${linkBase()}/${r.id}/file`;
   $('linkSource').textContent = r.source && r.source.file ? `from ${r.source.forge || 'a forge'}: ${r.source.file}` : '';
   ['linkRole', 'linkVerdict', 'linkTag', 'linkNote'].forEach((k) => { $(k).disabled = ro; });
-  $('linkSave').hidden = ro; $('linkDel').hidden = ro;
-  $('linkform').dataset.id = id; $('linkform').hidden = false;
+  $('linkSave').hidden = ro; $('linkDel').hidden = ro; $('linkSend').hidden = false;   // samples can be sent too: nothing is written here
+  $('linkform').dataset.id = id;
+  const role = panelSlot(linkRecs, id), strip = role && document.querySelector(`#linkstrip details[data-role="${CSS.escape(role)}"]`);
+  document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel'));
+  if (strip) { strip.open = true; strip.classList.add('haspanel'); openRoles.add(role); strip.querySelector('.lstrip').after($('linkform')); }   // directly under the picture's own category; haspanel gives that section the full row
+  $('linkform').hidden = false;
+  $('linkform').scrollIntoView({block: 'nearest'});
 }
 $('linkform').onsubmit = async (e) => {
   e.preventDefault();
   if (!cur || !cur.slug || cur.sample) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'PATCH', body: {role: $('linkRole').value, tag: $('linkTag').value, note: $('linkNote').value, verdict: $('linkVerdict').value}}); } catch (err) { return alert('Save failed: ' + err.message); }
   await showLinked(cur);
+  $('linkmsg').textContent = 'Saved.';
 };
+$('linkSend').onclick = () => { if (cur && cur.slug && $('linkform').dataset.id) sendToPromptForge(`/api/characters/${encodeURIComponent(cur.slug)}/images/${encodeURIComponent($('linkform').dataset.id)}/send-to-promptforge`); };
 $('linkDel').onclick = async () => {
-  if (!cur || !cur.slug || cur.sample || !confirm('Remove this linked image? Only this linked copy is removed; the neutral image and the source picture are not touched.')) return;
+  if (!cur || !cur.slug || cur.sample || !confirm('Remove this picture? It is deleted after 1 day. The neutral image and the source picture are not touched.')) return;
   try { await api(`${linkBase()}/${$('linkform').dataset.id}`, {method: 'DELETE'}); } catch (err) { return alert('Remove failed: ' + err.message); }
+  $('linkform').hidden = true;   // a removed picture's panel closes; showLinked below must not reopen it
   await showLinked(cur);
 };
-$('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };
+const linkZoom = $('linkzoom'), linkZoomImg = linkZoom.querySelector('img');
+$('linkbig').onclick = () => { linkZoomImg.src = $('linkbig').src; linkZoom.dataset.mode = 'fit'; linkZoom.hidden = false; linkZoom.scrollTop = 0; linkZoom.scrollLeft = 0; };   // the same file, enlarged: the panel picture is only a window onto it
+linkZoomImg.onclick = () => { linkZoom.dataset.mode = nextZoom(linkZoom.dataset.mode); };
+linkZoom.onclick = (e) => { if (e.target === linkZoom) linkZoom.hidden = true; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !linkZoom.hidden) linkZoom.hidden = true; });
+$('linkClose').onclick = () => { $('linkform').hidden = true; document.querySelectorAll('#linkstrip details.haspanel').forEach((d) => d.classList.remove('haspanel')); document.querySelectorAll('#linkstrip figure').forEach((f) => f.classList.remove('on')); };

@@ -15,7 +15,8 @@ sheet. Model work runs through Agent Manager (see below). Binds 127.0.0.1; embed
                                         (Content-Type image/png|jpeg|webp), DELETE removes it
     GET|POST /api/characters/<slug>/images   linked images per entry: list {slug, images}; POST multipart (image, role, tag, note,
                                         verdict, provenance JSON, source JSON) -> 201 record; PATCH|DELETE /<id>, GET /<id>/file
-    GET  /api/link-target               descriptor other forges use to link pictures here (forge, label, entries_path, images_path, roles, verdicts)
+    GET  /api/link-target               descriptor other forges use to link pictures here (forge, label, entries_path, images_path, roles, verdicts, rankable)
+    PUT  /api/characters/<slug>/images/order   {role, ids} -> the role's pictures ranked best first (ids = exactly that role's current ids)
     POST /api/characters/<slug>/image/generate   {seed?} -> {job_id}: render one through PromptForge
     POST /api/images/generate-missing   -> {job_id, queued}: render every character without an image, one by one
     GET  /api/image-jobs/<id>           -> {status: running|done|error, image?, error?} (batches add done/failed lists)
@@ -52,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import archetypes, drafts, handoff_client, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -328,7 +329,7 @@ def link_target():
     return jsonify({"forge": "characterforge", "label": "CharacterForge", "entries_path": "/api/characters",
                     "images_path": "/api/characters/{slug}/images", "roles": list(linked_images.roles()),
                     "categories": linked_images.categories(), "max_per_role": linked_images.MAX_PER_ROLE,
-                    "verdicts": list(linked_images.VERDICTS)})
+                    "verdicts": list(linked_images.VERDICTS), "rankable": True})
 
 
 def _json_field(name, kind=dict):
@@ -358,6 +359,7 @@ def linked_image_collection(slug):
                                 request.form.get("tag", ""), request.form.get("note", ""),
                                 request.form.get("verdict") or "needs-work", _json_field("provenance"), _json_field("source"),
                                 request.form.get("replace") or None, _json_field("parts", list))
+        _purge_trash_quietly()
         return jsonify(rec), 201
     except linked_images.RoleFull as e:
         return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
@@ -365,11 +367,85 @@ def linked_image_collection(slug):
         return _linked_error(e)
 
 
+def _purge_trash_quietly():
+    """Housekeeping after a remove or replace: trashed pictures older than a day go; a failure here never fails the request."""
+    try:
+        linked_images.purge_trash()
+    except OSError:
+        pass
+
+
+@app.route("/api/images/purge-trash", methods=["POST"])
+def purge_trash_route():
+    gone = linked_images.purge_trash()
+    return jsonify({"removed": gone, "bytes_freed": sum(g["bytes"] for g in gone)})
+
+
+@app.route("/api/trash")
+def trash_list():
+    return jsonify({"items": linked_images.list_trash()})
+
+
+@app.route("/api/trash/<slug>/<name>/restore", methods=["POST"])
+def trash_restore(slug, name):
+    try:
+        return jsonify(linked_images.restore_trash(slug, name))
+    except linked_images.RoleFull as e:
+        return jsonify({"error": "role full", "role": e.role, "count": len(e.entries), "entries": e.entries}), 409
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/order", methods=["PUT"])
+def linked_image_order(slug):
+    try:
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise linked_images.ValidationError("JSON object body required")
+        return jsonify({"role": body.get("role"), "images": linked_images.reorder(slug, body.get("role"), body.get("ids"))})
+    except (linked_images.ValidationError, linked_images.NotFound, linked_images.ReadOnlyEntry) as e:
+        return _linked_error(e)
+
+
+@app.route("/api/characters/<slug>/images/<image_id>/send-to-promptforge", methods=["POST"])
+def linked_image_send(slug, image_id):
+    """Send one linked picture (and its prompt) to PromptForge to tweak; samples may be sent (nothing is written here)."""
+    try:
+        rec = next((r for r in linked_images.list_images(slug) if r["id"] == linked_images._check_id(image_id)), None)
+        if rec is None:
+            raise linked_images.NotFound("no such linked image")
+        path = linked_images.file_path(slug, image_id)
+        with open(path, "rb") as fh:
+            data = fh.read()
+        payload = handoff_client.image_payload(rec, store.get(slug) or {}, store.slugify(slug))
+        return jsonify(handoff_client.send(payload, data, os.path.splitext(path)[1].lower())), 201
+    except (linked_images.ValidationError, linked_images.NotFound) as e:
+        return _linked_error(e)
+    except (handoff_client.SendError, OSError) as e:
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/characters/<slug>/slots/<role>/send-to-promptforge", methods=["POST"])
+def linked_slot_send(slug, role):
+    """Send an empty library slot to PromptForge: it builds the prompt from the entry and the role's keywords."""
+    try:
+        if role not in linked_images.roles():
+            raise linked_images.ValidationError("unknown role")
+        recs = linked_images.list_images(slug)                 # also checks that the entry exists
+        return jsonify(handoff_client.send(handoff_client.slot_payload(store.slugify(slug), role, recs))), 201
+    except (linked_images.ValidationError, linked_images.NotFound) as e:
+        return _linked_error(e)
+    except handoff_client.SendError as e:
+        return jsonify({"error": str(e)}), 502
+
+
 @app.route("/api/characters/<slug>/images/<image_id>", methods=["PATCH", "DELETE"])
 def linked_image_item(slug, image_id):
     try:
         if request.method == "DELETE":
-            return jsonify({"deleted": linked_images.remove(slug, image_id)})
+            deleted = linked_images.remove(slug, image_id)
+            _purge_trash_quietly()
+            return jsonify({"deleted": deleted})
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise linked_images.ValidationError("JSON object body required")
@@ -476,4 +552,5 @@ def drafts_resolve(slug, action):
 
 
 if __name__ == "__main__":
+    _purge_trash_quietly()
     app.run(host="127.0.0.1", port=int(os.environ.get("CHARACTERFORGE_PORT", 7433)), threaded=True)

@@ -85,6 +85,15 @@ class Images(unittest.TestCase):
         self.assertIsNone(images.path("Img_Goat"))
         self.assertFalse(images.delete("Img_Goat"))
 
+    def test_upload_normalizes_uppercase_extension_and_returns_info(self):
+        self.assertIsNone(images.path("Img_Goat"))
+        try:
+            result = images.save_bytes("Img_Goat", PNG, ".PNG")  # must not raise
+            self.assertTrue(images.path("Img_Goat").endswith("neutral.png"))
+            self.assertEqual(result, images.info("Img_Goat"))
+        finally:
+            images.delete("Img_Goat")
+
     def test_upload_rejects_bad_input(self):
         with self.assertRaises(ValueError):
             images.save_bytes("Img_Goat", PNG, ".gif")

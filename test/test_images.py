@@ -93,6 +93,20 @@ class Images(unittest.TestCase):
         with self.assertRaises(ValueError):
             images.save_bytes("Nobody", PNG, ".png")
 
+    def test_upload_rejects_unsupported_extension_and_writes_nothing(self):
+        self.assertIsNone(images.path("Img_Goat"))
+        try:
+            for ext in (".bmp", ".txt"):
+                with self.subTest(ext=ext):
+                    with self.assertRaises(ValueError):
+                        images.save_bytes("Img_Goat", PNG, ext)
+                    self.assertIsNone(images.path("Img_Goat"))
+                    d = os.path.join(images.IMAGES_DIR, "Img_Goat")
+                    leftovers = [f for f in os.listdir(d) if f.startswith("neutral.")] if os.path.isdir(d) else []
+                    self.assertEqual(leftovers, [])
+        finally:
+            images.delete("Img_Goat")
+
     def test_generate_files_a_promptforge_job_and_stores_the_result(self):
         SEEN.clear()
         j = wait(images.generate("Img_Goat", seed=7))

@@ -85,6 +85,15 @@ class Images(unittest.TestCase):
         self.assertIsNone(images.path("Img_Goat"))
         self.assertFalse(images.delete("Img_Goat"))
 
+    def test_upload_normalizes_uppercase_extension_and_returns_info(self):
+        self.assertIsNone(images.path("Img_Goat"))
+        try:
+            result = images.save_bytes("Img_Goat", PNG, ".PNG")  # must not raise
+            self.assertTrue(images.path("Img_Goat").endswith("neutral.png"))
+            self.assertEqual(result, images.info("Img_Goat"))
+        finally:
+            images.delete("Img_Goat")
+
     def test_upload_rejects_bad_input(self):
         with self.assertRaises(ValueError):
             images.save_bytes("Img_Goat", PNG, ".gif")
@@ -92,6 +101,20 @@ class Images(unittest.TestCase):
             images.save_bytes("Img_Goat", b"", ".png")
         with self.assertRaises(ValueError):
             images.save_bytes("Nobody", PNG, ".png")
+
+    def test_upload_rejects_unsupported_extension_and_writes_nothing(self):
+        self.assertIsNone(images.path("Img_Goat"))
+        try:
+            for ext in (".bmp", ".txt"):
+                with self.subTest(ext=ext):
+                    with self.assertRaises(ValueError):
+                        images.save_bytes("Img_Goat", PNG, ext)
+                    self.assertIsNone(images.path("Img_Goat"))
+                    d = os.path.join(images.IMAGES_DIR, "Img_Goat")
+                    leftovers = [f for f in os.listdir(d) if f.startswith("neutral.")] if os.path.isdir(d) else []
+                    self.assertEqual(leftovers, [])
+        finally:
+            images.delete("Img_Goat")
 
     def test_generate_files_a_promptforge_job_and_stores_the_result(self):
         SEEN.clear()

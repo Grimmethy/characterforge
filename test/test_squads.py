@@ -115,6 +115,16 @@ class SquadRendering(unittest.TestCase):
         from core import images
         self.assertFalse(images.renderable("Test_Squad"))
 
+    def test_renderable_squad_false_character_true(self):
+        """renderable() is False for a squad and True for a normal character with keywords."""
+        make_character("Alice", "char-alice")
+        make_character("Bob", "char-bob")
+        make_squad("Pin Squad", [{"slug": "char-alice", "count": 1}, {"slug": "char-bob", "count": 1}])
+        from core import images
+        self.assertEqual(store.get("Pin_Squad")["kind"], "squad")
+        self.assertFalse(images.renderable("Pin_Squad"))
+        self.assertTrue(images.renderable("char-alice"))
+
     def test_generate_missing_skips_squads(self):
         """generate_missing does not queue squads."""
         make_character("Alice", "char-alice")

@@ -173,7 +173,9 @@ def delete(slug):
 
 
 def renderable(slug):
-    """Variants and plain characters render; archetypes (species-neutral), squads and groups do not."""
+    """Variants and plain characters render; archetypes (species-neutral), squads and groups do not.
+    Squads are intentionally excluded: a squad is a composition of member characters, not a single
+    renderable figure. Callers (generate, generate_missing) skip squads on purpose; the members render."""
     c = store.get(slug)
     return bool(c and c.get("kind") not in ("archetype", "squad", "group") and (c.get("keywords") or "").strip())
 
@@ -252,7 +254,7 @@ def _run(jid, slug, seed):
 def generate(slug, seed=None):
     """Start a background neutral render; returns a job id for `job()`."""
     if not renderable(slug):
-        raise ValueError("this character has no renderable keywords (archetypes render through their variants)")
+        raise ValueError("this character has no renderable keywords (archetypes render through their variants; squads and groups render through their members)")
     _resolve(slug)                                                  # an unknown explicit render profile is refused now, not inside the background job
     jid = uuid.uuid4().hex[:10]
     with _lock:

@@ -47,7 +47,10 @@ Interview drafting is NOT done here: requests are filed for Agent Manager's
 import json
 import os
 import sys
+import logging
 from html import escape
+
+logger = logging.getLogger(__name__)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -371,8 +374,8 @@ def _purge_trash_quietly():
     """Housekeeping after a remove or replace: trashed pictures older than a day go; a failure here never fails the request."""
     try:
         linked_images.purge_trash()
-    except OSError:
-        pass
+    except OSError as e:
+        logger.error("housekeeping purge_trash failed: %s", str(e), exc_info=True)
 
 
 @app.route("/api/images/purge-trash", methods=["POST"])

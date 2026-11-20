@@ -137,3 +137,26 @@ Log the `OSError` with context using the stdlib `logging` module, preserving the
 
 Benefits:
 Operators and developers can now detect when trash purging fails — without altering the function’s behavior or adding metrics — enabling proactive maintenance and reducing the risk of silent data degradation.
+
+### AC-7 · Silent Error Swallowing in saveOrder()
+Strength: Strong
+Files: web/app.js
+Snippet:
+```
+const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
+async function saveOrder(role, ids, focusId) {
+  try { await api(`${linkBase()}/order`, {method: 'PUT', body: {role, ids}}); $('linkmsg').textContent = 'Order saved (left = best).'; }
+  catch (err) { $('linkmsg').textContent = 'Could not save the order: ' + err.message; }
+  await showLinked(cur);                                    // always show what the server holds (also restores the old order on an error)
+  const f = focusId && document.querySelector(`#linkstrip figure[data-id="${focusId}"]`);
+  if (f) f.focus();
+```
+
+Problem:  
+The `saveOrder()` function catches any error from the API call but only updates a UI message (`$('linkmsg').textContent`) and does not rethrow or log the error with sufficient context (e.g., stack trace) to aid debugging. The `await showLinked(cur)` call immediately follows the `catch` block, meaning the error is silently suppressed and the UI proceeds with potentially stale or incorrect state — with no mechanism for the caller to handle or recover from the failure. Since the project has no metrics system, logging via `console.error` is the only viable observability primitive, and without rethrowing, the error is effectively swallowed.
+
+Solution:  
+Modify the `catch` block to log the error using `console.error` with context (including the error message and stack trace if available), then rethrow the error to propagate it to the caller. This ensures the error is visible for debugging and can be handled by higher-level `try...catch` blocks or `Promise.catch` chains.
+
+Benefits:  
+Once fixed, developers can observe and respond to API failures (e.g., network errors, server validation) through console logs, and callers can handle errors appropriately — preventing silent failures that could lead to inconsistent UI state or user confusion. The fix uses only available primitives: `console.error` and `throw`, with no reliance on metrics or telemetry systems.

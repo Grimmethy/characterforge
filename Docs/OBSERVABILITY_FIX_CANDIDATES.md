@@ -114,3 +114,26 @@ Add a heartbeat log every 30 seconds to indicate the job is still running, and l
 
 Benefits:
 With this fix, the job’s status becomes observable — operators can see when it’s stuck or failed, and errors will surface in logs, preventing silent failures. The heartbeat also helps diagnose network or API issues during long waits.
+
+### AC-6 · Silent OSError Swallow in Housekeeping Task
+Strength: Strong
+Files: server/app.py
+Snippet:
+```
+    """Housekeeping after a remove or replace: trashed pictures older than a day go; a failure here never fails the request."""
+    try:
+        linked_images.purge_trash()
+    except OSError:
+        pass
+
+
+```
+
+Problem:
+The function `_purge_trash_quietly()` is designed to never fail the request, but it silently swallows any `OSError` raised by `linked_images.purge_trash()` without logging, metrics, or re-raising. Since the project has no metrics system, there is no telemetry to alert operators or developers that disk cleanup failed — potentially leaving stale trash data behind, causing unnoticed disk bloat or data inconsistency over time.
+
+Solution:
+Log the `OSError` with context using the stdlib `logging` module, preserving the function’s “never fail the request” contract by still returning `None` and not re-raising. This ensures the error is visible during debugging or monitoring without breaking the caller’s expectations.
+
+Benefits:
+Operators and developers can now detect when trash purging fails — without altering the function’s behavior or adding metrics — enabling proactive maintenance and reducing the risk of silent data degradation.

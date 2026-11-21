@@ -42,6 +42,14 @@ test('replace message says the old file went to the trash and is deleted after 1
   assert.doesNotMatch(m, /nothing was deleted/);
 });
 
+test('replace message tolerates a missing old record', () => {
+  for (const old of [undefined, null]) {
+    const m = replaceMessage(old, { file: 'x.png' });
+    assert.strictEqual(typeof m, 'string');
+    assert.match(m, /x\.png/);
+  }
+});
+
 test('sidebar thumbnail follows primaryImage and keeps the placeholder when there is none', () => {
   assert.strictEqual(thumbSrc({ primaryImage: null, image: 5 }), null);
   assert.strictEqual(thumbSrc({ image: 5 }), null);

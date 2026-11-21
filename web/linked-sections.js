@@ -86,6 +86,7 @@ function uploadFields(role, replaceId) {
 }
 
 function replaceMessage(old, created) {
+  if (!old || typeof old !== 'object') return `Added ${created && created.file}.`;
   return `Replaced ${old.file} with ${created.file}. The old file and its record went to the trash (linked/.trash) and are deleted after 1 day.`;
 }
 

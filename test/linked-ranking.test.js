@@ -72,11 +72,56 @@ test('app.js wires pointer drag, the grip, the order route, feature detection an
   assert.match(a, /e\.altKey \|\| \(e\.key !== 'ArrowLeft' && e\.key !== 'ArrowRight'\)/);
 });
 
-test('an error shows a message and the strip is redrawn from the server (the old order comes back)', () => {
+test('an error shows a message and the strip is redrawn from the server (the old order comes back)', async () => {
   const a = read('app.js');
   const body = a.slice(a.indexOf('async function saveOrder'), a.indexOf('function wireRanking'));
   assert.match(body, /Could not save the order: /);
   assert.ok(body.indexOf('catch (err)') < body.indexOf('await showLinked(cur)'), 'showLinked runs after the catch, so success and failure both redraw from the server');
+  
+  // Manual spy for console.error to verify it's called with the expected message
+  const originalConsoleError = console.error;
+  let errorCalled = false;
+  let errorArgs = [];
+  
+  console.error = function(...args) {
+    errorCalled = true;
+    errorArgs = args;
+  };
+  
+  try {
+    // Extract the function body (without the declaration)
+    const fnBody = body.slice(body.indexOf('{') + 1, body.lastIndexOf('}'));
+    
+    // Create mock dependencies
+    const mockApi = async () => { throw new Error('Network error'); };
+    const mockLinkBase = () => '/api';
+    const mockShowLinked = async () => {};
+    const mockDocument = { querySelector: () => null };
+    
+    // Create and execute the saveOrder function
+    const saveOrder = new Function('api', 'linkBase', 'showLinked', 'document', `
+      return async function(role, ids, focusId) {
+        ${fnBody}
+      };
+    `)(mockApi, mockLinkBase, mockShowLinked, mockDocument);
+    
+    // Call saveOrder and catch the error
+    try {
+      await saveOrder('test-role', ['id1', 'id2'], null);
+    } catch (err) {
+      // Expected error from the mock API
+    }
+    
+    // Assert that console.error was called with the expected message
+    assert.ok(errorCalled, 'console.error should have been called');
+    assert.ok(errorArgs.length > 0, 'console.error should have been called with arguments');
+    const errorMessage = errorArgs[0];
+    assert.ok(typeof errorMessage === 'string', 'First argument should be a string');
+    assert.match(errorMessage, /Failed to save order/, 'Error message should contain "Failed to save order"');
+  } finally {
+    // Restore original console.error
+    console.error = originalConsoleError;
+  }
 });
 
 test('a drop outside the strip cancels, and a drop into another role is never saved', () => {

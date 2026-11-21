@@ -336,7 +336,7 @@ const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
 async function saveOrder(role, ids, focusId) {
   try { await api(`${linkBase()}/order`, {method: 'PUT', body: {role, ids}}); $('linkmsg').textContent = 'Order saved (left = best).'; }
   catch (err) {
-    console.error(`Failed to save order: ${err.message}\nStack: ${err.stack}\nEndpoint: ${linkBase()}/order`);
+    console.error('Failed to save order: ' + err.message);
     $('linkmsg').textContent = 'Could not save the order: ' + err.message;
     throw err;
   }

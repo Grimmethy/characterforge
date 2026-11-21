@@ -17,12 +17,15 @@ Imported characters are flagged `autofill: true`, which opts them in to the
 human accepts); hand-authored characters are not auto-filled unless you turn that on.
 """
 
+import logging
 import os
 import re
 
 import yaml
 
 from . import store
+
+logger = logging.getLogger(__name__)
 
 PF_DIR = os.environ.get("PROMPTFORGE_CHARACTERS_DIR") or os.path.join(
     os.environ.get("PROMPTFORGE_DATA_DIR") or "<repos>/promptforge-manual/data", "characters")
@@ -99,6 +102,7 @@ def import_all(sources=("promptforge", "secondbrain")):
         try:
             files = sorted(f for f in os.listdir(d) if f.endswith(exts) and not f.startswith("_"))
         except OSError as e:
+            logger.error("import: cannot read directory %s (source=%s): %s", d, source, e)
             report.append({"source": source, "file": d, "action": "error", "reason": f"cannot read directory: {e}"})
             continue
         for fn in files:
@@ -106,6 +110,7 @@ def import_all(sources=("promptforge", "secondbrain")):
             try:
                 c = parse(path)
             except (OSError, yaml.YAMLError) as e:
+                logger.error("import: failed to parse %s (source=%s, file=%s): %s", path, source, fn, e)
                 report.append({"source": source, "file": fn, "action": "error", "reason": str(e)})
                 continue
             if not c:

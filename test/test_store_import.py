@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TMP = tempfile.mkdtemp(prefix="cf-py-")
 PF = os.path.join(TMP, "pf"); SB = os.path.join(TMP, "sb", "Characters")
@@ -70,6 +71,27 @@ class ImportTests(unittest.TestCase):
         self.assertTrue(text.startswith("---\n{"))
         self.assertIn("## Keywords", text)
         self.assertEqual(store.get("Gobs")["name"], "Gobs")
+
+
+class ImportErrorLoggingTests(unittest.TestCase):
+    def test_parse_failure_is_logged_and_reported(self):
+        bad = tempfile.mkdtemp(prefix="cf-bad-")
+        w(os.path.join(bad, "broken.yaml"), "key: [unclosed\n")
+        with mock.patch.object(importer, "PF_DIR", bad):
+            with self.assertLogs(importer.logger, level="ERROR") as cm:
+                rep = importer.import_all(("promptforge",))
+        self.assertEqual([(r["file"], r["action"]) for r in rep], [("broken.yaml", "error")])
+        self.assertTrue(any("broken.yaml" in line for line in cm.output))
+
+    def test_directory_failure_is_logged_and_reported(self):
+        missing = os.path.join(TMP, "does-not-exist")
+        with mock.patch.object(importer, "SB_DIR", missing):
+            with self.assertLogs(importer.logger, level="ERROR") as cm:
+                rep = importer.import_all(("secondbrain",))
+        self.assertEqual(len(rep), 1)
+        self.assertEqual(rep[0]["action"], "error")
+        self.assertTrue(rep[0]["reason"].startswith("cannot read directory"))
+        self.assertTrue(any("cannot read directory" in line for line in cm.output))
 
 
 if __name__ == "__main__":

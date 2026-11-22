@@ -53,6 +53,10 @@ test('replace message tolerates a missing old record', () => {
 test('sidebar thumbnail follows primaryImage and keeps the placeholder when there is none', () => {
   assert.strictEqual(thumbSrc({ primaryImage: null, image: 5 }), null);
   assert.strictEqual(thumbSrc({ image: 5 }), null);
+  assert.strictEqual(thumbSrc({ primaryImage: '', image: 5 }), null);
+  assert.strictEqual(thumbSrc({}), null);
+  assert.strictEqual(thumbSrc(null), null);
+  assert.strictEqual(thumbSrc(undefined), null);
   assert.strictEqual(thumbSrc({ primaryImage: '/api/characters/x/images/abc/file', image: 5 }), '/api/characters/x/images/abc/file?v=5');
   assert.strictEqual(thumbSrc({ primaryImage: '/x?a=1', image: 0 }), '/x?a=1&v=0');
 });

@@ -109,7 +109,7 @@ def import_all(sources=("promptforge", "secondbrain")):
             path = os.path.join(d, fn)
             try:
                 c = parse(path)
-            except (OSError, yaml.YAMLError) as e:
+            except (OSError, yaml.YAMLError, UnicodeDecodeError) as e:
                 logger.error("import: failed to parse %s (source=%s, file=%s): %s", path, source, fn, e)
                 report.append({"source": source, "file": fn, "action": "error", "reason": str(e)})
                 continue

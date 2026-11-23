@@ -93,6 +93,18 @@ class ImportErrorLoggingTests(unittest.TestCase):
         self.assertTrue(rep[0]["reason"].startswith("cannot read directory"))
         self.assertTrue(any("cannot read directory" in line for line in cm.output))
 
+    def test_non_utf8_note_is_reported_and_import_continues(self):
+        sb = tempfile.mkdtemp(prefix="cf-nonutf8-")
+        w(os.path.join(sb, "a_first.md"), "# Nonutf Alpha\n\nCharacter concept. First valid.\n")
+        with open(os.path.join(sb, "b_bad.md"), "wb") as fh:
+            fh.write(b"# Bad\n\n\xff\xfe\x80bad bytes\n")
+        w(os.path.join(sb, "c_last.md"), "# Nonutf Gamma\n\nCharacter concept. Last valid.\n")
+        with mock.patch.object(importer, "SB_DIR", sb):
+            with self.assertLogs(importer.logger, level="ERROR"):
+                rep = importer.import_all(("secondbrain",))
+        self.assertEqual([(r["file"], r["action"]) for r in rep],
+                         [("a_first.md", "created"), ("b_bad.md", "error"), ("c_last.md", "created")])
+
 
 if __name__ == "__main__":
     unittest.main()

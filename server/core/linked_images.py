@@ -207,6 +207,9 @@ def _parts(value):
 _PRIMARY_CACHE = {}          # slug -> (key, primary_image result); see primary_image
 
 
+# Freshness is guaranteed by _invalidate(), which every writer in this module (add, update, reorder, remove,
+# restore_trash) calls after writing. The (mtime_ns, .json count) key is only a secondary guard, so a lagging
+# folder mtime (filesystem caching, permissions) cannot make primary_image serve stale data.
 def _primary_key(slug):
     """(mtime_ns of the linked folder, number of record files in it); (0, 0) while the folder does not exist."""
     d = _dir(slug)

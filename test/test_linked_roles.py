@@ -104,6 +104,19 @@ class RoleTests(Base):
         L.remove(SLUG, b["id"])
         self.assertIsNone(L.primary_image(SLUG))
 
+    def test_primary_image_is_fresh_after_write_even_if_key_is_constant(self):
+        a = L.add(SLUG, png(1), ".png", "pose")
+        b = L.add(SLUG, png(2), ".png", "pose")
+        L.update(SLUG, a["id"], primary=True)
+        saved = L._primary_key
+        L._primary_key = lambda slug: (1, 2)  # mtime and file count never change
+        try:
+            self.assertEqual(L.primary_image(SLUG), "/api/characters/%s/images/%s/file" % (SLUG, a["id"]))
+            L.update(SLUG, b["id"], primary=True)  # overwrites an existing .json; count unchanged
+            self.assertEqual(L.primary_image(SLUG), "/api/characters/%s/images/%s/file" % (SLUG, b["id"]))
+        finally:
+            L._primary_key = saved
+
     def test_parts_default_stored_verbatim_and_must_be_a_list(self):
         a = L.add(SLUG, PNG, ".png", "other")
         self.assertEqual(a["parts"], [])

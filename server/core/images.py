@@ -209,6 +209,18 @@ def spec_for(slug, seed=None):
     return spec
 
 
+def _job_rejection_message(j: dict) -> str:
+    default = "PromptForge did not accept the job"
+    err = j.get("error")
+    if err is None:
+        return default
+    if not isinstance(err, str):
+        err = str(err)
+    if not err.strip():
+        return f"{default}: {repr(j)[:200]}"
+    return err
+
+
 def _post(p, body=None, timeout=60):
     req = urllib.request.Request(PF_URL + p, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json"})
@@ -230,7 +242,7 @@ def _run(jid, slug, seed):
         j = _post("/api/generate", spec)
         pid = j.get("job_id") or j.get("id")
         if not pid:
-            raise RuntimeError(j.get("error") or "PromptForge did not accept the job")
+            raise RuntimeError(_job_rejection_message(j))
         while True:
             s = json.loads(_fetch("/api/job/" + pid))
             if s.get("status") == "done":

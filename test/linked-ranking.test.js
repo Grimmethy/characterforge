@@ -117,7 +117,68 @@ test('an error shows a message and the strip is redrawn from the server (the old
     assert.ok(errorArgs.length > 0, 'console.error should have been called with arguments');
     const errorMessage = errorArgs[0];
     assert.ok(typeof errorMessage === 'string', 'First argument should be a string');
-    assert.match(errorMessage, /Failed to save order/, 'Error message should contain "Failed to save order"');
+    assert.match(errorMessage, /saveOrder failed/, 'Error message should contain "saveOrder failed"');
+  } finally {
+    // Restore original console.error
+    console.error = originalConsoleError;
+  }
+});
+
+test('saveOrder failure path: api rejects, console.error logs, linkmsg shows the error, showLinked redraws', async () => {
+  const a = read('app.js');
+  const body = a.slice(a.indexOf('async function saveOrder'), a.indexOf('function wireRanking'));
+  
+  // Counting stub for showLinked
+  let showLinkedCount = 0;
+  const mockShowLinked = async () => { showLinkedCount++; };
+  
+  // Recorder for console.error
+  const originalConsoleError = console.error;
+  let errorArgs = [];
+  console.error = function(...args) { errorArgs = args; };
+  
+  // Mock DOM element for linkmsg
+  let linkmsgText = '';
+  const mockLinkmsg = {
+    get textContent() { return linkmsgText; },
+    set textContent(v) { linkmsgText = v; }
+  };
+  
+  // Mock document methods
+  const mockDocument = {
+    getElementById: (id) => {
+      if (id === 'linkmsg') return mockLinkmsg;
+      return null;
+    },
+    querySelector: () => null
+  };
+  
+  try {
+    const fnBody = body.slice(body.indexOf('{') + 1, body.lastIndexOf('}'));
+    const mockApi = async () => { throw new Error('boom'); };
+    const mockLinkBase = () => '/api';
+    
+    const saveOrder = new Function('api', 'linkBase', 'showLinked', 'document', '$', 'cur', `
+      return async function(role, ids, focusId) {
+        ${fnBody}
+      };
+    `)(mockApi, mockLinkBase, mockShowLinked, mockDocument, (id) => mockDocument.getElementById(id), { slug: 'test-slug' });
+    
+    // saveOrder must resolve without throwing (no rethrow)
+    await saveOrder('test-role', ['id1', 'id2'], 'focus-1');
+    
+    // showLinked was called once (redraws from server after failure)
+    assert.strictEqual(showLinkedCount, 1, 'showLinked called once');
+    
+    // console.error received the error with role, ids, focusId
+    assert.ok(errorArgs.length >= 3, 'console.error called with args');
+    assert.strictEqual(errorArgs[0], 'saveOrder failed', 'first arg is "saveOrder failed"');
+    assert.deepStrictEqual(errorArgs[1], { role: 'test-role', ids: ['id1', 'id2'], focusId: 'focus-1' }, 'second arg is context object');
+    assert.ok(errorArgs[2] instanceof Error, 'third arg is the error');
+    assert.strictEqual(errorArgs[2].message, 'boom', 'error message is "boom"');
+    
+    // linkmsg shows the error message
+    assert.ok(linkmsgText.includes('Could not save the order: boom'), `linkmsg should contain error message, got: "${linkmsgText}"`);
   } finally {
     // Restore original console.error
     console.error = originalConsoleError;

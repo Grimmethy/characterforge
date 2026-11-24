@@ -336,9 +336,9 @@ const DRAG_START_PX = 6, DRAG_CANCEL_MARGIN = 24;
 async function saveOrder(role, ids, focusId) {
   try { await api(`${linkBase()}/order`, {method: 'PUT', body: {role, ids}}); $('linkmsg').textContent = 'Order saved (left = best).'; }
   catch (err) {
-    console.error('Failed to save order: ' + err.message);
+    console.error('saveOrder failed', { role, ids, focusId }, err);
     $('linkmsg').textContent = 'Could not save the order: ' + err.message;
-    throw err;
+    // no rethrow: it would skip showLinked(cur) below, which redraws the strip from the server
   }
   await showLinked(cur);                                    // always show what the server holds (also restores the old order on an error)
   const f = focusId && document.querySelector(`#linkstrip figure[data-id="${focusId}"]`);

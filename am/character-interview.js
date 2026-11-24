@@ -39,7 +39,14 @@ function nextCharacterInterviewTask({ taskIdExistsInQueue, tier = 'low' }) {
     const id = f.slice(0, -5);
     if (fs.existsSync(path.join(res, f))) continue;
     if (taskIdExistsInQueue(taskIdFor(id))) continue;
-    const r = readJson(path.join(req, f));
+    let r;
+    try {
+      r = readJson(path.join(req, f));
+    } catch (e) {
+      // Corrupt request: surface it as an error result so the UI stops polling and it is not silently skipped.
+      writeJsonAtomic(path.join(res, f), { id, status: 'error', error: String(e && e.message), finished: new Date().toISOString() });
+      continue;
+    }
     if (!r || !r.kind) continue;
     if ((r.priority === 'premium' ? 'premium' : 'low') !== tier) continue;
     return {

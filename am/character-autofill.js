@@ -52,8 +52,8 @@ function readCharacter(file) {
   try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
   if (!m) return null;
-  let meta;
-  try { meta = JSON.parse(m[1]); } catch { return null; }
+  if (!m[1].trimStart().startsWith('{')) return null; // legacy YAML frontmatter: skipped, not parsed
+  const meta = JSON.parse(m[1]); // corrupt JSON frontmatter throws loudly instead of reading as "no character"
   if (!meta || typeof meta !== 'object') return null;
   const slug = path.basename(file, '.md');
   return {

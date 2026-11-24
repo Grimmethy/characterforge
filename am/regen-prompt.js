@@ -46,7 +46,9 @@ function requests() {
   const { req } = dirs();
   let files;
   try { files = fs.readdirSync(req).filter((f) => f.endsWith('.json')).sort(); } catch { return []; }
-  return files.map((f) => readJson(path.join(req, f))).filter((r) => r && r.id);
+  return files.map((f) => {
+    try { return readJson(path.join(req, f)); } catch (e) { console.error(`[regen-prompt] skipping corrupt request ${f}: ${e.message}`); return null; }
+  }).filter((r) => r && r.id);
 }
 
 function nextDescribeTask({ taskIdExistsInQueue }) {
@@ -67,7 +69,8 @@ function nextWriteTask({ taskIdExistsInQueue }) {
   const { desc, res } = dirs();
   for (const r of requests()) {
     if (fs.existsSync(path.join(res, `${r.id}.json`))) continue;
-    const d = readJson(path.join(desc, `${r.id}.json`));
+    let d;
+    try { d = readJson(path.join(desc, `${r.id}.json`)); } catch (e) { console.error(`[regen-prompt] skipping corrupt description for ${r.id}: ${e.message}`); continue; }
     if (!d || d.status !== 'done' || !d.description) continue;
     if (taskIdExistsInQueue(writeId(r.id))) continue;
     return {

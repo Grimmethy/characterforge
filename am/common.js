@@ -24,14 +24,36 @@ const PRIORITY_PREMIUM = 12;
 // on this install arch_* are overridden to 2-5 and 12 / 9 were never asked to generate. 1 is above those.
 const PRIORITY_INTERACTIVE = 1;
 
+// Returns null ONLY when the file does not exist. A file that exists but cannot be read or
+// does not parse (e.g. a partial write) throws an error naming the path, so callers can't
+// mistake a corrupt file for "no job".
 function readJson(p) {
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
+  let text;
+  try {
+    text = fs.readFileSync(p, 'utf8');
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    throw new Error(`Cannot read ${p}: ${e && e.message}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Corrupt JSON in ${p}: ${e && e.message}`);
+  }
 }
 
+// Write to a temp file in the same directory, fsync it, then rename over the target so a
+// crash mid-write never leaves a partial file at the target path.
 function writeJsonAtomic(p, obj) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const tmp = `${p}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(obj, null, 2));
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   fs.renameSync(tmp, p);
 }
 

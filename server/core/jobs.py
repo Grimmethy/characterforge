@@ -38,11 +38,15 @@ def _write(path, obj):
 
 
 def _read(path):
+    """None only when the file does not exist; a file that exists but is unreadable or
+    does not parse (e.g. a partial write) raises ValueError naming the path."""
     try:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return None
+    except (OSError, ValueError) as exc:
+        raise ValueError("corrupt or unreadable job file %s: %s" % (path, exc)) from exc
 
 
 def _tier(priority):
@@ -79,7 +83,10 @@ def _submit(body):
 def status(jid):
     if not jid.replace("-", "").isalnum():
         return None
-    res = _read(os.path.join(RES_DIR, jid + ".json"))
+    try:
+        res = _read(os.path.join(RES_DIR, jid + ".json"))
+    except ValueError as exc:
+        return {"id": jid, "status": "error", "error": str(exc)}
     if res:
         return res
     if os.path.isfile(os.path.join(REQ_DIR, jid + ".json")):

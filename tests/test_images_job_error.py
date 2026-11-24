@@ -31,6 +31,11 @@ class TestJobRejectionMessage(unittest.TestCase):
                 self.assertIn(DEFAULT, result)
                 self.assertIn(repr(payload), result)
 
+    def test_int_error_returns_string(self):
+        result = _job_rejection_message({"error": 500})
+        self.assertIsInstance(result, str)
+        self.assertEqual(result, "500")
+
     def test_dict_error_returns_string_containing_value(self):
         result = _job_rejection_message({"error": {"code": 42}})
         self.assertIsInstance(result, str)

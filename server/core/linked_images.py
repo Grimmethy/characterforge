@@ -79,7 +79,7 @@ def _entry(slug, write=False):
 
 def _dir(slug):
     """images/<slug>/linked, with the slug normalised by the store and checked to stay inside IMAGES_DIR."""
-    root = os.path.realpath(images.IMAGES_DIR)
+    root = os.path.realpath(images.images_root())
     d = os.path.realpath(os.path.join(root, store.slugify(slug), "linked"))
     if not d.startswith(root + os.sep):
         raise ValidationError("slug escapes the images directory")
@@ -388,7 +388,7 @@ def remove(slug, image_id):
 
 def _trash_dirs():
     """[(slug, path of its linked/.trash folder)] for every entry folder that has one."""
-    root = images.IMAGES_DIR
+    root = images.images_root()
     out = []
     if os.path.isdir(root):
         for slug in sorted(os.listdir(root)):

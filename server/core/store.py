@@ -20,11 +20,16 @@ import re
 
 import yaml
 
-from . import rulesets
+from . import accounts, rulesets
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 USER_DIR = os.environ.get("CHARACTERFORGE_DIR") or os.path.join(ROOT, "characters")
 SAMPLE_DIR = os.path.join(ROOT, "samples")
+
+
+def user_dir():
+    """The characters folder of the current account (server/core/accounts.py); USER_DIR for the owner."""
+    return accounts.user_dir(USER_DIR)
 
 
 # Organisation / archetype metadata kept in the frontmatter next to the PromptForge render fields.
@@ -59,7 +64,7 @@ def slugify(name):
 
 
 def _path(slug, sample=False):
-    return os.path.join(SAMPLE_DIR if sample else USER_DIR, slugify(slug) + ".md")
+    return os.path.join(SAMPLE_DIR if sample else user_dir(), slugify(slug) + ".md")
 
 
 def _split(text):
@@ -130,8 +135,9 @@ def _summary(slug, c, sample, path):
 def list_all(include_text=False):
     out = []
     # get() prefers a user file over a sample of the same slug, so the list must too: a shadowed sample is skipped
-    user_files = set(os.listdir(USER_DIR)) if os.path.isdir(USER_DIR) else set()
-    for d, sample in ((SAMPLE_DIR, True), (USER_DIR, False)):
+    udir = user_dir()
+    user_files = set(os.listdir(udir)) if os.path.isdir(udir) else set()
+    for d, sample in ((SAMPLE_DIR, True), (udir, False)):
         if not os.path.isdir(d):
             continue
         for fn in sorted(os.listdir(d)):
@@ -343,7 +349,7 @@ HISTORY_KEEP = 20
 def _history(slug, old_text):
     """Copy the file text about to be overwritten into characters/.history/ and keep the newest HISTORY_KEEP per slug."""
     import datetime
-    d = os.path.join(USER_DIR, ".history")
+    d = os.path.join(user_dir(), ".history")
     os.makedirs(d, exist_ok=True)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     with open(os.path.join(d, f"{slug}.{stamp}.md"), "w", encoding="utf-8") as fh:
@@ -432,7 +438,7 @@ def save_detail(c):
         validate_squad(c)
     validate_group_link(c)
     validate_sheet(c)
-    os.makedirs(USER_DIR, exist_ok=True)
+    os.makedirs(user_dir(), exist_ok=True)
     path = _path(slug)
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as fh:

@@ -20,7 +20,7 @@ import urllib.request
 import re
 import uuid
 
-from . import store
+from . import accounts, store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IMAGES_DIR = os.environ.get("CHARACTERFORGE_IMAGES_DIR") or os.path.join(ROOT, "images")
@@ -107,8 +107,13 @@ def _resolve(slug):
     return name, load_profile(name)
 
 
+def images_root():
+    """The images folder of the current account (server/core/accounts.py); IMAGES_DIR for the owner."""
+    return accounts.images_dir(IMAGES_DIR)
+
+
 def _dir(slug):
-    return os.path.join(IMAGES_DIR, store.slugify(slug))
+    return os.path.join(images_root(), store.slugify(slug))
 
 
 def path(slug):

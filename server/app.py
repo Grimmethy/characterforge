@@ -56,10 +56,41 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import archetypes, drafts, handoff_client, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import accounts, archetypes, drafts, handoff_client, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
+
+
+# Account scoping (FF-1/1a, server/core/accounts.py): the X-Account-Id header picks the library for this request; no header = the owner, unchanged.
+# Routes that start background jobs, send outward (PromptForge) or work on the owner's own drafts, imports and forms stay the owner's for now:
+# another account gets 403 with the reason (who may generate is decided by the tier-caps item of this feature).
+OWNER_ONLY_PREFIXES = ("/api/import", "/api/images/generate-missing", "/api/image-jobs/", "/api/interview/", "/api/regen", "/api/drafts")
+OWNER_ONLY_SUFFIXES = ("/image/generate", "/send-to-promptforge")
+
+
+def _owner_only(path, method):
+    if path.startswith(OWNER_ONLY_PREFIXES) or path.endswith(OWNER_ONLY_SUFFIXES):
+        return True
+    return path.startswith("/api/forms/") and method != "GET"
+
+
+@app.before_request
+def _account_scope():
+    try:
+        account = accounts.resolve(request.headers.get(accounts.HEADER))
+    except accounts.InvalidAccount as e:
+        return jsonify({"error": str(e)}), 400
+    if account is not None and _owner_only(request.path, request.method):
+        return jsonify({"error": "this action is only available in the owner's library for now (player libraries get it with the tier caps)"}), 403
+    request.environ["characterforge.account_token"] = accounts.set_current(account)
+
+
+@app.teardown_request
+def _account_scope_end(exc=None):
+    token = request.environ.pop("characterforge.account_token", None)
+    if token is not None:
+        accounts.reset(token)
 
 
 @app.after_request

@@ -252,6 +252,10 @@ def _meta_of(c):
 MODELLED_META = {"name", "answers", "weight", "default_outfit", "negative_add", "autofill", "imported_from", "source_note", *META_KEYS}
 
 
+# What a save may leave out of its request and still keep (row 2722): every field the store models except the identity.
+PARTIAL_KEYS = (MODELLED_META | {"keywords", "backstory"}) - {"name"}
+
+
 def _kw_head(c):
     # An archetype's keywords are species-neutral and not renderable on their own, so they sit
     # under a heading PromptForge's `## Keywords` reader doesn't match: PF lists only variants.
@@ -433,13 +437,19 @@ def save_detail(c):
     slug = slugify(c.get("slug") or name)
     if not slug:
         raise ValueError("name is required")
+    path = _path(slug)
+    if os.path.isfile(path):
+        # A field the request does not send keeps its stored value; only a field that is sent (even an empty one) changes.
+        with open(path, encoding="utf-8") as fh:
+            stored = _parse(slug, fh.read(), False)
+        c = {**{k: v for k, v in stored.items() if k in PARTIAL_KEYS and k not in c}, **c}
+        name = name or stored["name"]
     c = dict(c, name=name or slug)
     if c.get("kind") == "squad":
         validate_squad(c)
     validate_group_link(c)
     validate_sheet(c)
     os.makedirs(user_dir(), exist_ok=True)
-    path = _path(slug)
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as fh:
             old_text = fh.read()

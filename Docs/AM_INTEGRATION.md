@@ -74,9 +74,10 @@ from the note) without anyone pressing a button, and auto mode then fills its bl
 - Event-driven and deliberately **independent of Agent Manager and the CharacterForge app**: an
   AM task source's `next()` only runs when a worker is idle (the pipeline is never idle), and
   the app is lazy-started. The import is deterministic (no model, no GPU).
-- 5s debounce (`ExecStartPre`), plus a **safety-net timer** (boot + every 30 min), because
-  systemd does not re-fire a service that is already running, so a note written mid-import would
-  otherwise wait for the next change.
+- 5s debounce (`ExecStartPre`), no timer: `deploy/vault-import-run.sh` imports again until the vault
+  directory did not change during a run (systemd does not re-fire a service that is already running,
+  so a note written mid-import would otherwise wait for the next change), and the service also runs
+  once at login to catch changes made while the machine was off.
 - Install / remove: `./deploy/install-vault-trigger.sh` / `--uninstall` (options `--vault`,
   `--characters-dir`, `--name` exist so it can be tested against a scratch directory). Logs:
   `journalctl --user -u characterforge-vault-import.service`.

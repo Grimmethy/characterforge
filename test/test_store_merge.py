@@ -163,5 +163,35 @@ class MergeTest(unittest.TestCase):
         self.assertIn("Tulip-headed mace", self.read())
 
 
+class PartialSaveTest(MergeTest):
+    """Row 2722: a field the request leaves out keeps its stored value; a field that is sent, even empty, changes."""
+
+    FULL = {"slug": "Pippin", "name": "Pippin", "keywords": "1girl, gnome", "backstory": "She keeps a library.",
+            "answers": {"name": "Pippin", "hook": "A gnome wizard."}, "tags": ["wizard", "gnome"], "kind": "character", "species": "gnome",
+            "role": "mage", "status": "draft", "weight": 1.5}
+
+    def test_saving_only_keywords_leaves_every_other_field(self):
+        store.save_detail(dict(self.FULL))
+        before = store.get("Pippin")
+        store.save_detail({"slug": "Pippin", "keywords": "1girl, gnome, hat"})
+        after = store.get("Pippin")
+        self.assertEqual(after["keywords"], "1girl, gnome, hat")
+        for k in ("answers", "tags", "kind", "species", "role", "status", "weight", "backstory", "name"):
+            self.assertEqual(after[k], before[k], k)
+        self.assertEqual(after["answers"], {"name": "Pippin", "hook": "A gnome wizard."})
+
+    def test_a_field_sent_empty_is_cleared(self):
+        store.save_detail(dict(self.FULL))
+        store.save_detail({"slug": "Pippin", "tags": [], "backstory": ""})
+        after = store.get("Pippin")
+        self.assertFalse(after.get("tags"))
+        self.assertEqual(after["backstory"], "")
+        self.assertEqual(after["role"], "mage")
+
+    def test_a_new_entry_is_not_filled_from_anything(self):
+        store.save_detail({"name": "Fresh", "keywords": "x"})
+        self.assertFalse(store.get("Fresh").get("tags"))
+
+
 if __name__ == "__main__":
     unittest.main()

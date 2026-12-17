@@ -80,6 +80,11 @@ def _section(body, title):
     return m.group(1).strip() if m else ""
 
 
+def _protected(v):
+    """The stored `protected` flag; a missing (or null) key reads as True, so an unlabelled character cannot be deleted by mistake."""
+    return True if v is None else bool(v)
+
+
 def _parse(slug, text, sample):
     meta, body = _split(text)
     return {"slug": slug, "sample": sample, "name": meta.get("name") or slug.replace("_", " "),
@@ -89,6 +94,7 @@ def _parse(slug, text, sample):
             "negative_add": meta.get("negative_add") or "",
             "autofill": bool(meta.get("autofill", False)),
             "imported_from": meta.get("imported_from"), "source_note": meta.get("source_note"),
+            "protected": _protected(meta.get("protected")),
             **{k: meta.get(k) for k in META_KEYS if meta.get(k) not in (None, "", [])}}
 
 
@@ -243,13 +249,14 @@ def _meta_of(c):
             "weight": _weight(c.get("weight")), "default_outfit": c.get("default_outfit") or None,
             "negative_add": (c.get("negative_add") or "").strip(),
             "autofill": bool(c.get("autofill", False))}
+    meta["protected"] = _protected(c.get("protected"))
     for k in ("imported_from", "source_note") + META_KEYS:
         if c.get(k) not in (None, "", []):
             meta[k] = c[k]
     return meta
 
 
-MODELLED_META = {"name", "answers", "weight", "default_outfit", "negative_add", "autofill", "imported_from", "source_note", *META_KEYS}
+MODELLED_META = {"name", "answers", "weight", "default_outfit", "negative_add", "autofill", "imported_from", "source_note", "protected", *META_KEYS}
 
 
 # What a save may leave out of its request and still keep (row 2722): every field the store models except the identity.
@@ -444,7 +451,10 @@ def save_detail(c):
             stored = _parse(slug, fh.read(), False)
         c = {**{k: v for k, v in stored.items() if k in PARTIAL_KEYS and k not in c}, **c}
         name = name or stored["name"]
+        c["protected"] = stored["protected"]  # server-owned: a save never changes it, whatever the body says
     c = dict(c, name=name or slug)
+    if not os.path.isfile(path):
+        c["protected"] = c.get("origin") != "sim"  # create: sim-origin characters are unprotected; any body value is ignored
     if c.get("kind") == "squad":
         validate_squad(c)
     validate_group_link(c)

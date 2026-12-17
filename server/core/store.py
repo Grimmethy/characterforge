@@ -454,7 +454,15 @@ def save_detail(c):
         c["protected"] = stored["protected"]  # server-owned: a save never changes it, whatever the body says
     c = dict(c, name=name or slug)
     if not os.path.isfile(path):
-        c["protected"] = c.get("origin") != "sim"  # create: sim-origin characters are unprotected; any body value is ignored
+        # create: the body's `protected` is ignored. An absent origin is protected (fails safe); 'sim' is unprotected;
+        # any other origin is rejected (the route layer maps this ValueError to HTTP 400).
+        origin = c.get("origin")
+        if origin is None:
+            c["protected"] = True
+        elif origin == "sim":
+            c["protected"] = False
+        else:
+            raise ValueError("origin must be 'sim' or absent, got %r" % (origin,))
     if c.get("kind") == "squad":
         validate_squad(c)
     validate_group_link(c)

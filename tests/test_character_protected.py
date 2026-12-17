@@ -70,6 +70,14 @@ class ProtectedFlagTest(unittest.TestCase):
         self.assertTrue(store.delete("Mira"))
         self.assertFalse(os.path.exists(self.path("Mira")))
 
+    def test_invalid_origin_on_create_raises_value_error(self):
+        for bad in ("other", ""):
+            with self.subTest(origin=bad):
+                with self.assertRaises(ValueError):
+                    store.save_detail({"name": "Bad Origin", "origin": bad,
+                                       "answers": {"name": "Bad Origin"}, "keywords": "x"})
+        self.assertFalse(os.path.exists(self.path("Bad_Origin")))
+
     # Step 2: the delete guard lives in the route layer, which this step does not touch.
     # Until it lands, store.delete still removes a protected character, so this expectation fails.
     @unittest.expectedFailure

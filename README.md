@@ -22,6 +22,8 @@ user path unit: `./deploy/install-vault-trigger.sh` (`--uninstall` to remove).
 
 Tests: `node --test test/*.test.js` and `python3 -m unittest discover -s test -p 'test_*.py'`.
 
-Layout: `server/app.py` (Flask API), `server/core/{questions,store,importer,jobs,drafts}.py`, `am/` (the AM task source), `register.js`,
+Layout: `server/app.py` (Flask API), `server/core/{questions,store,importer,jobs,drafts,accounts}.py`, `am/` (the AM task source), `register.js`,
 `web/` (vanilla JS, no build), `ui/characterforge-tab.js` (dashboard tab),
 `Docs/PRODUCT_SPEC.md` (decisions + open items).
+
+Per-account libraries (FF-1): each request's `X-Account-Id` header picks an isolated library under `libraries/<account-id>/`. The owner (no header) keeps the existing `characters/` folder. Tier caps are configured in `data/tiers.json` (shipped empty: `{}`), which maps tier name to max characters. Until the owner fills in tiers, any non-owner account gets **403 account not configured**. When a configured account hits its cap, creation returns **409** with a clear message and the library is byte-identical to before (nothing is written or deleted). The cap is checked at creation time only; edits to existing characters never trigger it. No polling or timer is involved.

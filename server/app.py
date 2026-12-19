@@ -141,11 +141,27 @@ def characters():
         prior = store.get(b.get("slug") or "") if b.get("slug") else None
         if prior and prior.get("generated"):
             return jsonify({"error": "generated variant: edit its archetype instead"}), 409
-        result = store.save_detail(b)
-        slug = result["slug"]
-        if b.get("kind") == "archetype":
-            archetypes.sync(slug)
-        return jsonify(result)
+        if prior and prior.get("protected"):
+            return jsonify({"error": "this character is protected"}), 409
+        if prior and prior.get("draft"):
+            return jsonify({"error": "drafts cannot be edited directly"}), 409
+        if prior:
+            slug = prior["slug"]
+            detail = store.save_detail(b, slug, prior)
+            return jsonify(detail), 200
+        # New character: check tier cap (creation only, not edits)
+        # An "account not configured" error (403) means the X-Account-Id is not in data/tiers.json.
+        # A "cap reached" error (409) means the account is at its limit; the library is unchanged.
+        try:
+            accounts.check_creation_allowed()
+        except accounts.AccountNotConfigured as e:
+            return jsonify({"error": str(e)}), 403
+        except accounts.CapReached as e:
+            return jsonify({"error": str(e)}), 409
+        detail = store.save_detail(b)
+        return jsonify(detail), 201
+    except KeyError as e:
+        return jsonify({"error": f"missing field: {e}"}), 400
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 

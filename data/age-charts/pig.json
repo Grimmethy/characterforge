@@ -1,0 +1,27 @@
+{
+  "species": "pig",
+  "species_norm_lifespan": 20,
+  "stages": [
+    {"id": "pig_00", "age_years": 0, "prompt": {"body": "newborn piglet", "face": "baby pig face", "wear": "none"}},
+    {"id": "pig_01", "age_years": 1, "prompt": {"body": "young piglet", "face": "round piglet face", "wear": "none"}},
+    {"id": "pig_02", "age_years": 2, "prompt": {"body": "piglet", "face": "youthful pig face", "wear": "none"}},
+    {"id": "pig_03", "age_years": 3, "prompt": {"body": "young pig", "face": "developing pig face", "wear": "none"}},
+    {"id": "pig_04", "age_years": 4, "prompt": {"body": "young pig", "face": "growing pig features", "wear": "none"}},
+    {"id": "pig_05", "age_years": 5, "prompt": {"body": "adolescent pig", "face": "growing pig face", "wear": "none"}},
+    {"id": "pig_06", "age_years": 6, "prompt": {"body": "teen pig", "face": "developing pig snout", "wear": "none"}},
+    {"id": "pig_07", "age_years": 7, "prompt": {"body": "young adult pig", "face": "maturing pig face", "wear": "none"}},
+    {"id": "pig_08", "age_years": 8, "prompt": {"body": "adult pig", "face": "mature pig face", "wear": "none"}},
+    {"id": "pig_09", "age_years": 9, "prompt": {"body": "prime pig", "face": "full adult pig face", "wear": "none"}},
+    {"id": "pig_10", "age_years": 10, "prompt": {"body": "prime pig", "face": "strong adult pig face", "wear": "none"}},
+    {"id": "pig_11", "age_years": 11, "prompt": {"body": "mature pig", "face": "weathered pig face", "wear": "none"}},
+    {"id": "pig_12", "age_years": 12, "prompt": {"body": "mature pig", "face": "aging pig face", "wear": "none"}},
+    {"id": "pig_13", "age_years": 13, "prompt": {"body": "older pig", "face": "graying pig face", "wear": "none"}},
+    {"id": "pig_14", "age_years": 14, "prompt": {"body": "senior pig", "face": "aged pig face", "wear": "none"}},
+    {"id": "pig_15", "age_years": 15, "prompt": {"body": "elder pig", "face": "wrinkled pig face", "wear": "none"}},
+    {"id": "pig_16", "age_years": 16, "prompt": {"body": "venerable pig", "face": "ancient pig face", "wear": "none"}},
+    {"id": "pig_17", "age_years": 17, "prompt": {"body": "venerable elder pig", "face": "deeply lined pig face", "wear": "none"}},
+    {"id": "pig_18", "age_years": 18, "prompt": {"body": "ancient pig", "face": "very old pig face", "wear": "none"}},
+    {"id": "pig_19", "age_years": 19, "prompt": {"body": "ancient pig", "face": "very aged pig face", "wear": "none"}},
+    {"id": "pig_20", "age_years": 20, "prompt": {"body": "venerable elder pig", "face": "very old wise pig face", "wear": "none"}}
+  ]
+}

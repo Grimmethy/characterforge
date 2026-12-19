@@ -68,9 +68,10 @@ See `Docs/AM_INTEGRATION.md`.
 1. ~~PromptForge read path~~ **Decided:** PromptForge reads CharacterForge's directory
    (see above). Second Brain notes are imported once, not read live; a *new* vault character
    note needs another `Import existing` run (idempotent) to reach CharacterForge.
-2. **Living-character schema.** `continuity` answers exist, but the append-only history
-   log format is unspecified; reconcile with the character_generator_system idea before
-   the Story plugin starts.
+2. **Living-character schema.** **Status:** settled by envelope. Each character keeps an append-only
+   `<slug>.history.jsonl` of opaque sim-core events (`server/core/history.py`), and death notes are
+   a special event type. CharacterForge validates only the envelope (`event_id`, `sim_date`, `type`,
+   `payload`, `version`) and passes `payload` through untouched; the payload format is pending sim-core. Reconcile with the character_generator_system idea before the Story plugin starts.
 3. **D&D sheet render/export** (Markdown table vs printable PDF): not built.
 4. **Wiring applied 2026-09-29** (plugins.json entry, `character_content` domain); it becomes
    active once the live agent-manager checkout has core PR #503 (see AM_INTEGRATION.md). Not yet

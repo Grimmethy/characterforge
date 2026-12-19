@@ -56,7 +56,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import accounts, archetypes, drafts, handoff_client, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import accounts, archetypes, drafts, handoff_client, history, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -247,6 +247,24 @@ def character(slug):
             c["render_profile_error"] = str(e)
             return (jsonify(c), 400)
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
+
+
+@app.route("/api/characters/<slug>/history", methods=["GET", "POST"])
+def character_history(slug):
+    """The character's append-only event log (FF-3/3a, server/core/history.py). POST is sent by the sim when an event happens; nothing polls."""
+    if store.get(slug) is None:
+        return jsonify({"error": "not found"}), 404
+    if request.method == "GET":
+        events, unreadable = history.read_events(slug)
+        return jsonify({"slug": slug, "events": events, "unreadable_lines": unreadable})
+    b = request.get_json(silent=True)
+    try:
+        history.append_event(slug, b)
+    except history.InvalidEnvelope as e:
+        return jsonify({"error": "malformed envelope", "details": e.errors}), 400
+    except history.DuplicateEvent as e:
+        return jsonify({"error": "duplicate event_id", "event_id": e.event_id}), 409
+    return jsonify({"ok": True, "event_id": b["event_id"]}), 201
 
 
 def _sheet_payload(slug, c):

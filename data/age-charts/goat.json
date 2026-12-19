@@ -1,0 +1,25 @@
+{
+  "species": "goat",
+  "species_norm_lifespan": 18,
+  "stages": [
+    {"id": "goat_00", "age_years": 0, "prompt": {"body": "newborn kid goat", "face": "baby goat face", "wear": "none"}},
+    {"id": "goat_01", "age_years": 1, "prompt": {"body": "young kid goat", "face": "round kid face", "wear": "none"}},
+    {"id": "goat_02", "age_years": 2, "prompt": {"body": "kid goat", "face": "youthful goat face", "wear": "none"}},
+    {"id": "goat_03", "age_years": 3, "prompt": {"body": "young goat", "face": "developing goat face", "wear": "none"}},
+    {"id": "goat_04", "age_years": 4, "prompt": {"body": "young goat", "face": "youthful goat features", "wear": "none"}},
+    {"id": "goat_05", "age_years": 5, "prompt": {"body": "adolescent goat", "face": "growing goat face", "wear": "none"}},
+    {"id": "goat_06", "age_years": 6, "prompt": {"body": "teen goat", "face": "developing horns", "wear": "none"}},
+    {"id": "goat_07", "age_years": 7, "prompt": {"body": "young adult goat", "face": "maturing goat face", "wear": "none"}},
+    {"id": "goat_08", "age_years": 8, "prompt": {"body": "adult goat", "face": "mature goat face", "wear": "none"}},
+    {"id": "goat_09", "age_years": 9, "prompt": {"body": "prime goat", "face": "full adult goat face", "wear": "none"}},
+    {"id": "goat_10", "age_years": 10, "prompt": {"body": "prime goat", "face": "strong adult goat face", "wear": "none"}},
+    {"id": "goat_11", "age_years": 11, "prompt": {"body": "mature goat", "face": "weathered goat face", "wear": "none"}},
+    {"id": "goat_12", "age_years": 12, "prompt": {"body": "mature goat", "face": "aging goat face", "wear": "none"}},
+    {"id": "goat_13", "age_years": 13, "prompt": {"body": "older goat", "face": "graying goat face", "wear": "none"}},
+    {"id": "goat_14", "age_years": 14, "prompt": {"body": "senior goat", "face": "aged goat face", "wear": "none"}},
+    {"id": "goat_15", "age_years": 15, "prompt": {"body": "elder goat", "face": "wrinkled goat face", "wear": "none"}},
+    {"id": "goat_16", "age_years": 16, "prompt": {"body": "venerable goat", "face": "ancient goat face", "wear": "none"}},
+    {"id": "goat_17", "age_years": 17, "prompt": {"body": "venerable elder goat", "face": "deeply lined goat face", "wear": "none"}},
+    {"id": "goat_18", "age_years": 18, "prompt": {"body": "ancient goat", "face": "very old goat face", "wear": "none"}}
+  ]
+}

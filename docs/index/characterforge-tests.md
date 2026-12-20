@@ -1,0 +1,20 @@
+# characterforge: tests/
+
+<!-- wiki-index:start -->
+Back to the [[doc/index/characterforge|repo map]].
+
+## test
+
+- `tests/test_agecharts.py` -- Tests the age chart loader and stage lookup logic.
+- `tests/test_character_protected.py` -- Tests the character store protected flag behavior including missing keys, creation, and deletion.
+- `tests/test_death_notes.py` -- Tests death recording, reversal, rendering, and Flask API routes for character history events.
+- `tests/test_history.py` -- Tests the append-only history JSONL file API and its HTTP routes.
+- `tests/test_images_job_error.py` -- Tests for the images job rejection message helper function.
+- `tests/test_importer_logging.py` -- Tests that malformed YAML preset logging includes the file path and produces an error report entry.
+- `tests/test_render_profile_load.py` -- Tests that a render profile JSON file conforms to its expected schema.
+- `tests/test_tiers.py` -- Tests tier-based character creation limits for the Flask API.
+
+## other
+
+- `tests/__init__.py` -- an empty file
+<!-- wiki-index:end -->

@@ -67,7 +67,7 @@ def history_path(slug):
 
 def _lock_for(path):
     with _locks_guard:
-        return _locks.setdefault(path, threading.Lock())
+        return _locks.setdefault(path, threading.RLock())
 
 
 def _ends_mid_line(path):

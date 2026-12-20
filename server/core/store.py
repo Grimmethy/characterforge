@@ -331,6 +331,8 @@ def _merge(old_text, c, slug):
         t = title.lower()
         key = "keywords" if t in _KEYWORD_TITLES else "backstory" if t == "backstory" else None
         last = i == len(chunks) - 1
+        if t == "death notes":
+            continue                              # regenerated from history.jsonl below, never carried through
         if key is None:
             preserved.append(title)
             out.append(raw)
@@ -351,7 +353,27 @@ def _merge(old_text, c, slug):
     text = front + pre + "".join(out)
     if tail:
         text = text.rstrip("\n") + "\n\n" + tail.rstrip("\n") + "\n"
+    dn = _death_section(slug)
+    if dn:
+        text = text.rstrip("\n") + "\n\n" + dn
     return text, changed, preserved
+
+
+def _death_section(slug):
+    """The '## Death notes' markdown derived from the history log (the log is the single source), or ''."""
+    from core import death, history  # lazy: death -> history -> store would be circular at import time
+    events, _ = history.read_events(slug)
+    recs = death.derive_death_notes(events)
+    if not recs:
+        return ""
+    lines = ["## Death notes", ""]
+    for r in recs:
+        p = r["payload"]
+        present = (", present: " + ", ".join(p["present"])) if p["present"] else ""
+        lines.append(f"- {p['sim_date']}, age {p['age']}: {p['cause']} at {p['place']}{present}")
+        if r["reversed_by"] is not None:
+            lines.append(f"  - reversed by {death.REVERSER} on {r['reversed_by']}")
+    return "\n".join(lines) + "\n"
 
 
 HISTORY_KEEP = 20
@@ -477,6 +499,9 @@ def save_detail(c):
         _history(slug, old_text)
     else:
         text, changed, preserved = render(c), ["new"], []
+        dn = _death_section(slug)
+        if dn:
+            text = text.rstrip("\n") + "\n\n" + dn
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)

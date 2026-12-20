@@ -56,7 +56,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import accounts, archetypes, drafts, handoff_client, history, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import accounts, archetypes, death, drafts, handoff_client, history, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
@@ -258,6 +258,8 @@ def character_history(slug):
         events, unreadable = history.read_events(slug)
         return jsonify({"slug": slug, "events": events, "unreadable_lines": unreadable})
     b = request.get_json(silent=True)
+    if isinstance(b, dict) and b.get("type") in (death.DEATH_TYPE, death.REVERSAL_TYPE):
+        return jsonify({"error": "death events go through POST /api/characters/<slug>/death and POST /api/characters/<slug>/death/<n>/reverse"}), 400
     try:
         history.append_event(slug, b)
     except history.InvalidEnvelope as e:
@@ -265,6 +267,39 @@ def character_history(slug):
     except history.DuplicateEvent as e:
         return jsonify({"error": "duplicate event_id", "event_id": e.event_id}), 409
     return jsonify({"ok": True, "event_id": b["event_id"]}), 201
+
+
+@app.route("/api/characters/<slug>/death", methods=["POST"])
+def character_death(slug):
+    """Record a death (FF-3/3b, server/core/death.py). The sim POSTs when a death happens; nothing polls."""
+    if store.get(slug) is None:
+        return jsonify({"error": "not found"}), 404
+    try:
+        env = death.record_death(slug, request.get_json(silent=True))
+    except death.InvalidDeath as e:
+        return jsonify({"error": "malformed death", "details": e.errors}), 400
+    return jsonify({"ok": True, "event_id": env["event_id"]}), 201
+
+
+@app.route("/api/characters/<slug>/death/<int:n>/reverse", methods=["POST"])
+def character_death_reverse(slug, n):
+    """Reverse the n-th death by appending a death_reversed event; the death line is never edited."""
+    if store.get(slug) is None:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        b = {}
+    try:
+        env = death.reverse_death(slug, n, b.get("sim_date"), b.get("note", ""))
+    except death.DeathNotFound:
+        return jsonify({"error": "no such death"}), 404
+    except death.AlreadyReversed as e:
+        return jsonify({"error": "already reversed", "event_id": e.event_id}), 409
+    except death.UnreadableLog as e:
+        return jsonify({"error": "history log unreadable; nothing written", "lines": e.lines}), 500
+    except death.InvalidDeath as e:
+        return jsonify({"error": "malformed reversal", "details": e.errors}), 400
+    return jsonify({"ok": True, "event_id": env["event_id"]}), 201
 
 
 def _sheet_payload(slug, c):

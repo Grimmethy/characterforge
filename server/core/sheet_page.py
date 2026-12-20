@@ -113,6 +113,27 @@ _BODY = {"abilities": lambda rs, d, data, f: _abilities(rs, d), "skills": lambda
          "combat": lambda rs, d, data, f: _combat(d), "spellcasting": lambda rs, d, data, f: _spellcasting(data, d)}
 
 
+def _death_html(slug):
+    """The '## Death notes' section for the web UI, derived from the same history log as the .md (one derivation)."""
+    if not slug:
+        return ""
+    from core import death, history  # lazy: avoids an import cycle through store
+    events, _ = history.read_events(slug)
+    recs = death.derive_death_notes(events)
+    if not recs:
+        return ""
+    items = []
+    for r in recs:
+        p = r["payload"]
+        present = (", present: " + ", ".join(p["present"])) if p["present"] else ""
+        line = "%s, age %s: %s at %s%s" % (_e(str(p["sim_date"])), _e(str(p["age"])), _e(str(p["cause"])),
+                                           _e(str(p["place"])), _e(present))
+        if r["reversed_by"] is not None:
+            line += "<div class='rev'>reversed by %s on %s</div>" % (_e(death.REVERSER), _e(str(r["reversed_by"])))
+        items.append("<li>%s</li>" % line)
+    return "<section><h2>Death notes</h2><ul>%s</ul></section>" % "".join(items)
+
+
 def render(character, ruleset, sheet, derived):
     """The sheet page for `character` (the entry dict), `ruleset`, its `sheet` {ruleset, data} and the `derived` values."""
     data = sheet["data"]
@@ -127,6 +148,7 @@ def render(character, ruleset, sheet, derived):
             body = _generic(data, sec["fields"])
         if body:
             parts.append("<section><h2>%s</h2>%s</section>" % (_e(sec["title"]), body))
+    parts.append(_death_html(character.get("slug", "")))
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>%s - %s</title><style>%s</style></head><body><div class='page'>%s</div></body></html>" % (
                 _e(name), _e(ruleset.get("name", ruleset["id"])), _CSS, "".join(parts)))

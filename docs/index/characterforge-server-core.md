@@ -1,0 +1,25 @@
+# characterforge: server/core/
+
+<!-- wiki-index:start -->
+Back to the [[doc/index/characterforge|repo map]].
+
+## files
+
+- `server/core/__init__.py` -- an empty file
+- `server/core/accounts.py` -- Manages per-account storage paths and tier-based character creation limits.
+- `server/core/agecharts.py` -- Loads and validates per-species JSON age charts and provides O(1) stage lookup by species and age.
+- `server/core/archetypes.py` -- Generates character variants by combining archetypes with forms and conditions.
+- `server/core/death.py` -- Manages death and death_reversed history events with validation, reversal, and derivation logic.
+- `server/core/drafts.py` -- Manages character autofill draft files including creation, listing, and resolution.
+- `server/core/handoff_client.py` -- Posts image or slot hand-offs to PromptForge via multipart form uploads.
+- `server/core/history.py` -- Append-only per-character event log stored as JSONL files.
+- `server/core/images.py` -- Manages neutral reference images for characters via PromptForge rendering and manual upload.
+- `server/core/importer.py` -- Imports character data from PromptForge and SecondBrain sources into the CharacterForge store.
+- `server/core/jobs.py` -- Manages file-based job submission and status polling for character interview drafts.
+- `server/core/linked_images.py` -- Manages linked images attached to characters with storage, validation, and trash handling.
+- `server/core/questions.py` -- Loads character design questions from a JSON file into structured sections for the application.
+- `server/core/regen.py` -- Files sprite regeneration requests through a two-step Agent Manager pipeline.
+- `server/core/rulesets.py` -- Loads JSON rulesets and derives character sheet values from them.
+- `server/core/sheet_page.py` -- Renders a printable character sheet as a single letter-size HTML page with print CSS.
+- `server/core/store.py` -- Stores character data as Markdown files with YAML frontmatter for PromptForge.
+<!-- wiki-index:end -->

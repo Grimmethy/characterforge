@@ -1,6 +1,10 @@
 # characterforge: repo map
 
 <!-- wiki-index:start -->
+## Written about this repo
+
+- [[doc/agents/codebase-map]]
+
 ## Areas
 
 - [[doc/index/characterforge-root|./]] -- 6 files
@@ -12,6 +16,7 @@
 - [[doc/index/characterforge-data-render-profiles|data/render-profiles/]] -- 2 files
 - [[doc/index/characterforge-data-rulesets|data/rulesets/]] -- 1 file
 - [[doc/index/characterforge-deploy|deploy/]] -- 2 files
+- [[doc/index/characterforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/characterforge-docs-research|docs/research/]] -- 1 file
 - [[doc/index/characterforge-forms|forms/]] -- 3 files
 - [[doc/index/characterforge-samples|samples/]] -- 3 files

@@ -31,9 +31,18 @@ class DeathAccountJobTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        patcher = mock.patch.object(jobs, "JOBS_DIR", self.tmp)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        death = os.path.join(self.tmp, "death_account")
+        # The DEATH_* paths are computed from JOBS_DIR at import time, so each must be patched too.
+        overrides = (
+            ("JOBS_DIR", self.tmp),
+            ("DEATH_DIR", death),
+            ("DEATH_REQ_DIR", os.path.join(death, "requests")),
+            ("DEATH_DONE_DIR", os.path.join(death, "done")),
+        )
+        for name, value in overrides:
+            patcher = mock.patch.object(jobs, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def _req(self, did):
         return os.path.join(self.tmp, "death_account", "requests", did + ".json")
@@ -42,8 +51,8 @@ class DeathAccountJobTests(unittest.TestCase):
         return os.path.join(self.tmp, "death_account", "done", did + ".json")
 
     def test_submit_writes_under_death_account_requests(self):
-        did = jobs.submit_death_account("mira-vance", "evt-001")
-        self.assertEqual(did, "evt-001")
+        rec = jobs.submit_death_account("mira-vance", "evt-001")
+        self.assertEqual(rec["death_event_id"], "evt-001")
         self.assertTrue(os.path.isfile(self._req("evt-001")))
 
     def test_submit_does_not_write_under_jobs_requests(self):
@@ -51,13 +60,14 @@ class DeathAccountJobTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "requests")))
 
     def test_submit_record_has_expected_keys(self):
-        jobs.submit_death_account("mira-vance", "evt-003")
+        returned = jobs.submit_death_account("mira-vance", "evt-003")
         with open(self._req("evt-003"), encoding="utf-8") as fh:
             rec = json.load(fh)
         self.assertEqual(set(rec), {"id", "slug", "death_event_id", "created"})
-        self.assertEqual(rec["id"], "evt-003")
+        self.assertTrue(rec["id"])
         self.assertEqual(rec["slug"], "mira-vance")
         self.assertEqual(rec["death_event_id"], "evt-003")
+        self.assertEqual(rec, returned)
 
     def test_submit_leaves_no_tmp_file(self):
         jobs.submit_death_account("mira-vance", "evt-004")

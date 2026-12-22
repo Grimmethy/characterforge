@@ -24,7 +24,7 @@
 - [[doc/index/characterforge-server|server/]] -- 2 files
 - [[doc/index/characterforge-server-core|server/core/]] -- 17 files
 - [[doc/index/characterforge-test|test/]] -- 35 files
-- [[doc/index/characterforge-tests|tests/]] -- 9 files
+- [[doc/index/characterforge-tests|tests/]] -- 10 files
 - [[doc/index/characterforge-ui|ui/]] -- 1 file
 - [[doc/index/characterforge-web|web/]] -- 6 files
 <!-- wiki-index:end -->

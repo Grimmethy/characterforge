@@ -9,7 +9,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `server/core/accounts.py` -- Manages per-account storage paths and tier-based character creation limits.
 - `server/core/agecharts.py` -- Loads and validates per-species JSON age charts and provides O(1) stage lookup by species and age.
 - `server/core/archetypes.py` -- Generates character variants by combining archetypes with forms and conditions.
-- `server/core/death.py` -- Manages death and death_reversed history events with validation, reversal, and derivation logic.
+- `server/core/death.py` -- The file defines death event types, validation, recording, reversal, and account functions for a history log system.
 - `server/core/drafts.py` -- Manages character autofill draft files including creation, listing, and resolution.
 - `server/core/handoff_client.py` -- Posts image or slot hand-offs to PromptForge via multipart form uploads.
 - `server/core/history.py` -- Append-only per-character event log stored as JSONL files.

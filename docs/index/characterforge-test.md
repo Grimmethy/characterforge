@@ -23,7 +23,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/test_groups.py` -- Tests group entries, random image selection, and fallback routes.
 - `test/test_handoff_client.py` -- Tests the handoff client by sending multipart payloads to a real HTTP server.
 - `test/test_images.py` -- Tests for the CharacterForge image module against a fake PromptForge server.
-- `test/test_jobs.py` -- Unit tests for the CharacterForge jobs queue module.
+- `test/test_jobs.py` -- Tests for job submission, status tracking, pending counts, and death account request handling.
 - `test/test_linked_images.py` -- Unit tests for the linked images store and Flask API routes.
 - `test/test_linked_order.py` -- Tests the linked images ranking and reorder logic.
 - `test/test_linked_roles.py` -- Tests for linked image roles, naming, caps, and primary image logic.

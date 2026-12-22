@@ -87,7 +87,7 @@ def _submit(body):
 
 def _check_death_event_id(death_event_id):
     """Reject anything that is not a plain alphanumeric id before it becomes a path."""
-    if not isinstance(death_event_id, str) or not death_event_id or not death_event_id.isalnum():
+    if not isinstance(death_event_id, str) or not death_event_id or not death_event_id.replace("-", "").isalnum():
         raise ValueError("invalid death_event_id: %r" % (death_event_id,))
 
 

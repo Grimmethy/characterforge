@@ -22,6 +22,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 JOBS_DIR = os.environ.get("CHARACTERFORGE_JOBS_DIR") or os.path.join(ROOT, "jobs")
 REQ_DIR = os.path.join(JOBS_DIR, "requests")
 RES_DIR = os.path.join(JOBS_DIR, "results")
+# Death-account jobs live OUTSIDE requests/ so the interview source (which lists only
+# <JOBS_DIR>/requests, non-recursively) and pending_count() never see them.
+DEATH_DIR = os.path.join(JOBS_DIR, "death_account")
+DEATH_REQ_DIR = os.path.join(DEATH_DIR, "requests")
+DEATH_DONE_DIR = os.path.join(DEATH_DIR, "done")
 
 _KEYWORD_KEYS = ("name", "species", "age", "pronouns", "hook", "silhouette", "build",
                  "clothing", "palette", "iconography", "species_traits")
@@ -78,6 +83,42 @@ def _submit(body):
     _write(os.path.join(REQ_DIR, jid + ".json"),
            dict(body, id=jid, created=time.strftime("%Y-%m-%dT%H:%M:%S")))
     return jid
+
+
+def _check_death_event_id(death_event_id):
+    """Reject anything that is not a plain alphanumeric id before it becomes a path."""
+    if not isinstance(death_event_id, str) or not death_event_id or not death_event_id.isalnum():
+        raise ValueError("invalid death_event_id: %r" % (death_event_id,))
+
+
+def submit_death_account(slug, death_event_id):
+    """Write a death-account request to death_account/requests/<death_event_id>.json.
+    Returns the written record {id, slug, death_event_id, created}."""
+    _check_death_event_id(death_event_id)
+    if not isinstance(slug, str) or not slug:
+        raise ValueError("invalid slug: %r" % (slug,))
+    rec = {"id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
+           "slug": slug,
+           "death_event_id": death_event_id,
+           "created": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    _write(os.path.join(DEATH_REQ_DIR, death_event_id + ".json"), rec)
+    return rec
+
+
+def finish_death_account(death_event_id):
+    """Move a death-account request to death_account/done/. Returns the done path.
+    Finishing an already-finished id returns the same path; an unknown id raises
+    FileNotFoundError."""
+    _check_death_event_id(death_event_id)
+    src = os.path.join(DEATH_REQ_DIR, death_event_id + ".json")
+    dst = os.path.join(DEATH_DONE_DIR, death_event_id + ".json")
+    if not os.path.isfile(src):
+        if os.path.isfile(dst):
+            return dst
+        raise FileNotFoundError("no death-account request for %s" % death_event_id)
+    os.makedirs(DEATH_DONE_DIR, exist_ok=True)
+    os.replace(src, dst)
+    return dst
 
 
 def status(jid):

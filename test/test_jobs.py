@@ -49,5 +49,59 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(json.load(open(os.path.join(jobs.REQ_DIR, jid + ".json")))["priority"], "low")
 
 
+class DeathAccountJobsTest(unittest.TestCase):
+    EID = "ab12" * 8
+
+    def setUp(self):
+        shutil.rmtree(jobs.REQ_DIR, ignore_errors=True)
+        shutil.rmtree(jobs.RES_DIR, ignore_errors=True)
+        shutil.rmtree(jobs.DEATH_DIR, ignore_errors=True)
+
+    def test_paths_live_outside_interview_requests(self):
+        self.assertEqual(jobs.DEATH_REQ_DIR, os.path.join(jobs.JOBS_DIR, "death_account", "requests"))
+        self.assertEqual(jobs.DEATH_DONE_DIR, os.path.join(jobs.JOBS_DIR, "death_account", "done"))
+
+    def test_submit_writes_request_file(self):
+        rec = jobs.submit_death_account("slug-a", self.EID)
+        path = os.path.join(jobs.DEATH_REQ_DIR, self.EID + ".json")
+        with open(path) as fh:
+            data = json.load(fh)
+        self.assertEqual(set(data), {"id", "slug", "death_event_id", "created"})
+        self.assertEqual(data["slug"], "slug-a")
+        self.assertEqual(data["death_event_id"], self.EID)
+        self.assertEqual(data, rec)
+        self.assertEqual(os.listdir(jobs.DEATH_REQ_DIR), [self.EID + ".json"])
+
+    def test_submit_leaves_interview_queue_untouched(self):
+        before = jobs.pending_count()
+        jobs.submit_death_account("slug-a", self.EID)
+        self.assertFalse(os.path.exists(jobs.REQ_DIR) and os.listdir(jobs.REQ_DIR))
+        self.assertEqual(jobs.pending_count(), before)
+
+    def test_finish_moves_file_to_done(self):
+        jobs.submit_death_account("slug-a", self.EID)
+        src = os.path.join(jobs.DEATH_REQ_DIR, self.EID + ".json")
+        with open(src) as fh:
+            original = json.load(fh)
+        dst = jobs.finish_death_account(self.EID)
+        self.assertEqual(dst, os.path.join(jobs.DEATH_DONE_DIR, self.EID + ".json"))
+        self.assertFalse(os.path.exists(src))
+        with open(dst) as fh:
+            self.assertEqual(json.load(fh), original)
+        self.assertEqual(jobs.finish_death_account(self.EID), dst)
+
+    def test_bad_ids_rejected(self):
+        for bad in ("../x", "a/b", "", None):
+            with self.assertRaises(ValueError):
+                jobs.submit_death_account("slug-a", bad)
+            with self.assertRaises(ValueError):
+                jobs.finish_death_account(bad)
+        self.assertFalse(os.path.exists(jobs.DEATH_DIR))
+
+    def test_finish_unknown_id_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            jobs.finish_death_account("deadbeef")
+
+
 if __name__ == "__main__":
     unittest.main()

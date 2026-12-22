@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-from core import death, history, store  # noqa: E402
+from core import death, history, jobs, store  # noqa: E402
 from core import sheet_page  # noqa: E402
 
 BODY = "# Mira\n\nA test courier.\n\n## Keywords\n\n1girl, courier\n\n## Backstory\n\nSynthetic.\n"
@@ -25,13 +25,19 @@ class _Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="cf-death-")
         self.samples = tempfile.mkdtemp(prefix="cf-death-samples-")
+        jobs_tmp = tempfile.mkdtemp(prefix="cf-death-jobs-")
+        saved_jobs = (jobs.DEATH_REQ_DIR, jobs.DEATH_DONE_DIR)
+        jobs.DEATH_REQ_DIR = os.path.join(jobs_tmp, "requests")
+        jobs.DEATH_DONE_DIR = os.path.join(jobs_tmp, "done")
         saved = (store.USER_DIR, store.SAMPLE_DIR)
         store.USER_DIR, store.SAMPLE_DIR = self.tmp, self.samples
 
         def restore():
             store.USER_DIR, store.SAMPLE_DIR = saved
+            jobs.DEATH_REQ_DIR, jobs.DEATH_DONE_DIR = saved_jobs
             shutil.rmtree(self.tmp, ignore_errors=True)
             shutil.rmtree(self.samples, ignore_errors=True)
+            shutil.rmtree(jobs_tmp, ignore_errors=True)
         self.addCleanup(restore)
         with open(os.path.join(self.tmp, "Mira.md"), "w", encoding="utf-8") as fh:
             fh.write("---\n{\"name\": \"Mira\"}\n---\n" + BODY)

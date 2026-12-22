@@ -15,11 +15,12 @@ Back to the [[doc/index/characterforge|repo map]].
 - `server/core/history.py` -- Append-only per-character event log stored as JSONL files.
 - `server/core/images.py` -- Manages neutral reference images for characters via PromptForge rendering and manual upload.
 - `server/core/importer.py` -- Imports character data from PromptForge and SecondBrain sources into the CharacterForge store.
-- `server/core/jobs.py` -- The file defines functions for creating, finishing, and querying file-based job records in request and result directories.
+- `server/core/jobs.py` -- It defines file-based job submission and status functions for an interview system.
 - `server/core/linked_images.py` -- Manages linked images attached to characters with storage, validation, and trash handling.
 - `server/core/questions.py` -- Loads character design questions from a JSON file into structured sections for the application.
 - `server/core/regen.py` -- Files sprite regeneration requests through a two-step Agent Manager pipeline.
 - `server/core/rulesets.py` -- Loads JSON rulesets and derives character sheet values from them.
 - `server/core/sheet_page.py` -- Renders a printable character sheet as a single letter-size HTML page with print CSS.
 - `server/core/store.py` -- Stores character data as Markdown files with YAML frontmatter for PromptForge.
+- `server/core/test_jobs_death_account.py` -- Tests for the death-account request writer and finisher in core/jobs.py.
 <!-- wiki-index:end -->

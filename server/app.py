@@ -141,13 +141,10 @@ def characters():
         prior = store.get(b.get("slug") or "") if b.get("slug") else None
         if prior and prior.get("generated"):
             return jsonify({"error": "generated variant: edit its archetype instead"}), 409
-        if prior and prior.get("protected"):
-            return jsonify({"error": "this character is protected"}), 409
         if prior and prior.get("draft"):
             return jsonify({"error": "drafts cannot be edited directly"}), 409
         if prior:
-            slug = prior["slug"]
-            detail = store.save_detail(b, slug, prior)
+            detail = store.save_detail(b)
             return jsonify(detail), 200
         # New character: check tier cap (creation only, not edits)
         # An "account not configured" error (403) means the X-Account-Id is not in data/tiers.json.

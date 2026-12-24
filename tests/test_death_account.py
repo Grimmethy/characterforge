@@ -117,5 +117,50 @@ class RecordAccountTest(_Base):
         self.assertEqual(json.loads(lines[1])['type'], 'death_account')
 
 
+class AccountRouteTest(_Base):
+    def setUp(self):
+        super().setUp()
+        import app as server_app  # server/ is on sys.path (set at the top of this file)
+        self.client = server_app.app.test_client()
+        with open(os.path.join(self.tmp, 'Mira.md'), 'w', encoding='utf-8') as fh:
+            fh.write('---\n{"name": "Mira"}\n---\n# Mira\n')
+
+    def _post(self, n=1, **kw):
+        return self.client.post('/api/characters/Mira/death/%d/account' % n, **kw)
+
+    def test_valid_post_returns_201_and_appends_one_account_event(self):
+        self._death()
+        r = self._post(json={'text': 'A story.'})
+        self.assertEqual(r.status_code, 201)
+        lines = self._lines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(json.loads(lines[1])['type'], 'death_account')
+        self.assertEqual(json.loads(lines[1])['payload']['account'], 'A story.')
+
+    def test_second_post_returns_409_and_file_unchanged(self):
+        self._death()
+        self.assertEqual(self._post(json={'text': 'A story.'}).status_code, 201)
+        before = self._lines()
+        r = self._post(json={'text': 'Another story.'})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self._lines(), before)
+
+    def test_bad_bodies_return_400_and_nothing_appended(self):
+        self._death()
+        bodies = [{'text': ''}, {'text': '   '}, {}, {'text': None}, {'text': 5}, ['x']]
+        for body in bodies:
+            r = self._post(json=body)
+            self.assertEqual(r.status_code, 400, body)
+        r = self._post()  # no body at all
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(len(self._lines()), 1)
+
+    def test_unknown_death_returns_404(self):
+        self._death()
+        r = self._post(n=2, json={'text': 'A story.'})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(len(self._lines()), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -7,7 +7,7 @@ Back to the [[doc/index/characterforge|repo map]].
 
 - `tests/test_agecharts.py` -- Tests the age chart loader and stage lookup logic.
 - `tests/test_character_protected.py` -- Tests the character store protected flag behavior including missing keys, creation, and deletion.
-- `tests/test_death_account.py` -- It contains Python unittest cases for death account recording, including happy paths, error handling, and validation checks.
+- `tests/test_death_account.py` -- Tests for death account recording, including queueing, validation, and error handling.
 - `tests/test_death_notes.py` -- It contains Python unittest cases for death recording, reversal, rendering, and HTTP routes.
 - `tests/test_history.py` -- Tests the append-only history JSONL file API and its HTTP routes.
 - `tests/test_images_job_error.py` -- Tests for the images job rejection message helper function.

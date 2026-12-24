@@ -82,6 +82,7 @@ class RecordAccountTest(_Base):
         with self.assertRaises(death.AccountAlreadySet):
             death.record_account('Mira', 1, 'Another story.')
         self.assertEqual(self._lines(), before)
+        self.assertEqual(json.loads(self._lines()[0])['payload']['account'], None)
 
     def test_bad_text_refused_and_nothing_appended(self):
         self._death()

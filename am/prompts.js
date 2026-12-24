@@ -66,4 +66,40 @@ function implementPrompt(task, planText) {
   return [context(ctx), '', 'PLAN:', planText || '(none)', '', ...format].join('\n');
 }
 
-module.exports = { planPrompt, implementPrompt };
+// Death-account pair (step 1 of 5). Built here, not yet wired; nothing calls it until step 2.
+const DEATH_FIELDS = ['sim_date', 'age', 'cause', 'place', 'present'];
+
+function deathBlock(ctx) {
+  return DEATH_FIELDS.map((f) => `- ${f}: ${ctx[f] === undefined || ctx[f] === '' ? '(unknown)' : ctx[f]}`).join('\n');
+}
+
+const deathAccountPrompt = {
+  plan(task) {
+    const ctx = task.promptContext || {};
+    return [
+      'You are scoping one short in-world account of a death. Write a 2-3 line PLAN naming which death payload facts (sim_date, age, cause, place, present) the account will use, and state that nothing outside the payload and backstory may be added. Do not write the final account yet.',
+      '',
+      'Death payload:',
+      deathBlock(ctx),
+      `Backstory: ${ctx.backstory || '(none)'}`,
+    ].join('\n');
+  },
+  implement(task, planText) {
+    const ctx = task.promptContext || {};
+    return [
+      'Write an in-world account of the death of 2-4 sentences, as the world around the character would record it.',
+      'Ground every sentence only in the death payload and backstory below. Nothing may be invented: no extra names, causes, places, times, or people.',
+      '',
+      'Death payload:',
+      deathBlock(ctx),
+      `Backstory: ${ctx.backstory || '(none)'}`,
+      '',
+      'PLAN:',
+      planText || '(none)',
+      '',
+      'Reply with ONLY the account as plain prose: 2-4 sentences, no JSON, no headings, no code fence.',
+    ].join('\n');
+  },
+};
+
+module.exports = { planPrompt, implementPrompt, deathAccountPrompt };

@@ -299,6 +299,27 @@ def character_death_reverse(slug, n):
     return jsonify({"ok": True, "event_id": env["event_id"]}), 201
 
 
+@app.route("/api/characters/<slug>/death/<int:n>/account", methods=["POST"])
+def character_death_account(slug, n):
+    """Write the account for the n-th death as a death_account event (FF-3, server/core/death.py). Nothing polls."""
+    if store.get(slug) is None:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"error": "malformed account", "details": ["body must be a JSON object"]}), 400
+    try:
+        env = death.record_account(slug, n, b.get("text"))
+    except death.DeathNotFound:
+        return jsonify({"error": "no such death"}), 404
+    except death.AccountAlreadySet as e:
+        return jsonify({"error": "account already set", "event_id": e.death_event_id}), 409
+    except death.UnreadableLog as e:
+        return jsonify({"error": "history log unreadable; nothing written", "lines": e.lines}), 500
+    except death.InvalidDeath as e:
+        return jsonify({"error": "malformed account", "details": e.errors}), 400
+    return jsonify({"ok": True, "event_id": env["event_id"]}), 201
+
+
 def _sheet_payload(slug, c):
     """{slug, sheet, derived, derived_error, unknown_fields} for entry dict `c`."""
     sh = c.get("sheet")

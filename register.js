@@ -30,6 +30,10 @@ const { taskIdExistsInQueue } = require('agent-manager/src/task-sources.js');
 const interview = require('./am/character-interview.js');
 const autofill = require('./am/character-autofill.js');
 const regen = require('./am/regen-prompt.js');
+const deathAccount = require('./am/death-account.js');
+const { planPrompt, implementPrompt } = require('./am/prompts.js');
+const { PRIORITY_LOW, domainConfigured } = require('./am/common.js');
+const { registerTaskSource } = require('agent-manager/src/task-source-registry.js');
 
 // character_content is a non-git domain (a result/draft file, not a branch diff), so
 // apply-task.js must dispatch it before the git flow: the generic domain-apply seam
@@ -49,9 +53,21 @@ if (registerDomainApply) {
     if (task.source === interview.SOURCE_LOW || task.source === interview.SOURCE_PREMIUM) return interview.applyCharacterInterview({ task });
     if (task.source === autofill.SOURCE) return autofill.applyCharacterAutofill({ task });
     if (task.source === regen.SOURCE_DESCRIBE || task.source === regen.SOURCE_WRITE) return regen.applyRegen({ task });
+    if (task.source === 'character_death_account') return deathAccount.applyDeathAccount({ task });
     throw new Error(`${interview.DOMAIN} task ${task.id}: unknown source "${task.source}" -- no apply handler registered for it`);
   });
   interview.register({ taskIdExistsInQueue });
   autofill.register({ taskIdExistsInQueue });
   regen.register({ taskIdExistsInQueue });
+  registerTaskSource('character_death_account', {
+    priority: PRIORITY_LOW,
+    next: () => (domainConfigured() ? deathAccount.nextDeathAccountTask({ taskIdExistsInQueue }) : null),
+    buildPlanPrompt: planPrompt,
+    buildImplementPrompt: implementPrompt,
+    deterministicReviewValidate: (task) => {
+      const v = deathAccount.validateAccount(task.implementResponse);
+      return v.ok ? { ok: true } : { ok: false, reason: v.reason };
+    },
+    noAutoRetry: true,
+  });
 }

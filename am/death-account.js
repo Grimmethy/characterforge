@@ -77,6 +77,14 @@ function listRequests() {
 
 const taskIdFor = (deathEventId) => `character-death-account-${deathEventId}`.toLowerCase();
 
+// Deaths skipped because they already have a death_account event, keyed by deathEventId so a
+// repeated poll records each one once. Read with skippedDeaths(); lets a wrongly dropped case be found.
+const skipped = new Map();
+
+function skippedDeaths() {
+  return [...skipped.values()];
+}
+
 function nextDeathAccountTask({ taskIdExistsInQueue }) {
   for (const req of listRequests()) {
     const deathEventId = req.death_event_id;
@@ -85,7 +93,10 @@ function nextDeathAccountTask({ taskIdExistsInQueue }) {
     if (!death) continue;
     // this death already has its account (a new death on the same slug is still emitted)
     const accounted = events.some((e) => e && e.type === DEATH_ACCOUNT && e.payload && e.payload.death_event_id === deathEventId);
-    if (accounted) continue;
+    if (accounted) {
+      skipped.set(deathEventId, { deathEventId, slug: req.slug, reason: 'already has a death_account event' });
+      continue;
+    }
     const id = taskIdFor(deathEventId);
     if (taskIdExistsInQueue(id)) continue; // already in flight
     const c = readCharacterMeta(req.slug);
@@ -157,4 +168,4 @@ function register({ taskIdExistsInQueue }) {
   });
 }
 
-module.exports = { register, nextDeathAccountTask, applyDeathAccount, validateAccount, deathIndex, SOURCE, DOMAIN, MAX_TEXT_CHARS };
+module.exports = { register, nextDeathAccountTask, applyDeathAccount, validateAccount, deathIndex, skippedDeaths, SOURCE, DOMAIN, MAX_TEXT_CHARS };

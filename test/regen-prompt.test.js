@@ -153,14 +153,38 @@ test('a species outside the roster is flagged and its confidence capped (the "ha
   const p = rp.normalizeProposal({ ...proposal, species: 'rabbit', confidence: 0.95, match: null,
     prompt: '(anthropomorphic rabbit:1.3), rabbit ears, newsboy cap, waistcoat' }, liveRoster, 'a pink lanky rabbit');
   assert.ok(p.confidence <= 0.4);
-  assert.match(p.species_warning, /rabbit.*not on the roster \(goat, pig, human\)/);
-  assert.match(p.reason, /^same coat\. Warning: species "rabbit"/);
+  assert.match(p.species_warning, /species not in the roster: check the sprite \(got "rabbit"; roster: goat, pig, human\)/);
+  assert.match(p.reason, /^same coat\. Warning: species not in the roster: check the sprite/);
+});
+
+test('a SceneForge species hint that differs from the chosen species is flagged and caps confidence; no hint changes nothing', () => {
+  const base = { ...proposal, species: 'pig', confidence: 0.9 };
+  const none = rp.normalizeProposal(base, liveRoster, '');
+  assert.strictEqual(none.confidence, 0.9);
+  assert.strictEqual(none.species_warning, null);
+  const mismatch = rp.normalizeProposal(base, liveRoster, '', 'goat');
+  assert.ok(mismatch.confidence <= 0.4);
+  assert.match(mismatch.species_warning, /species differs from SceneForge hint: goat/);
+  const same = rp.normalizeProposal(base, liveRoster, '', 'pig');
+  assert.strictEqual(same.species_warning, null);
+});
+
+test('a malformed SceneForge hint is ignored and flagged, not thrown', () => {
+  const p = rp.normalizeProposal({ ...proposal, species: 'pig', confidence: 0.9 }, liveRoster, '', { bad: true });
+  assert.strictEqual(p.confidence, 0.9);
+  assert.match(p.species_warning, /SceneForge species hint ignored/);
+});
+
+test('an empty roster flags the species and never passes silently at high confidence', () => {
+  const p = rp.normalizeProposal({ ...proposal, species: 'pig', confidence: 0.95 }, [], 'desc');
+  assert.ok(p.confidence <= 0.4);
+  assert.match(p.species_warning, /species roster unavailable: check the sprite/);
 });
 
 test('a roster species passes cleanly, compound words included ("goat-like creature")', () => {
   assert.strictEqual(rp.checkSpecies('pig', liveRoster), null);
   assert.strictEqual(rp.checkSpecies('goat-like creature', liveRoster), null);
-  assert.strictEqual(rp.checkSpecies('rabbit', []), null);          // no roster: nothing to compare with
+  assert.match(rp.checkSpecies('rabbit', []), /species roster unavailable: check the sprite/);
   const p = rp.normalizeProposal({ ...proposal, species: 'pig', confidence: 0.8 }, liveRoster);
   assert.strictEqual(p.confidence, 0.8);
   assert.strictEqual(p.species_warning, null);

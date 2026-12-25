@@ -158,8 +158,9 @@ function cleanNegative(prompt, negative, description) {
 // real new species (a live run read a pig with a goat lying across him as "a hare"): flag it and cap the confidence.
 function checkSpecies(species, roster) {
   const vocab = [...new Set((roster || []).map((c) => String(c.species || '').toLowerCase().trim()).filter(Boolean))];
-  if (!vocab.length || !species) return null;
-  return vocab.some((v) => species.includes(v)) ? null : `species "${species}" is not on the roster (${vocab.join(', ')}): check the sprite and the description`;
+  if (!vocab.length) return 'species roster unavailable: check the sprite';
+  if (!species) return null;
+  return vocab.some((v) => species.includes(v)) ? null : `species not in the roster: check the sprite (got "${species}"; roster: ${vocab.join(', ')})`;
 }
 
 // A sprite is ONE character. The first live run's pig-with-a-goat-across-him got "second figure at his legs: (anthropomorphic goat:1.2),
@@ -176,7 +177,17 @@ function soloTags(prompt, negative) {
   return { prompt: kept.join(', '), negative: neg.join(', '), removed };
 }
 
-function normalizeProposal(obj, roster, description) {
+// A SceneForge species hint is optional. A string that differs from the chosen species is flagged and caps confidence;
+// a malformed hint is ignored and flagged, never thrown.
+function hintFlag(species, expectedSpecies) {
+  if (expectedSpecies == null || String(expectedSpecies).trim() === '') return null;
+  const hint = typeof expectedSpecies === 'string' ? expectedSpecies.toLowerCase().trim() : '';
+  if (!/^[a-z][a-z -]{1,30}$/.test(hint)) return { malformed: true, text: 'SceneForge species hint ignored (malformed): check the sprite' };
+  if (!species || species.includes(hint) || hint.includes(species)) return null;
+  return { malformed: false, text: `species differs from SceneForge hint: ${hint}` };
+}
+
+function normalizeProposal(obj, roster, description, expectedSpecies) {
   if (!obj || typeof obj !== 'object') return null;
   const slugs = new Set((roster || []).map((c) => c.slug));
   const str = (v) => String(v == null ? '' : v).trim();
@@ -187,11 +198,15 @@ function normalizeProposal(obj, roster, description) {
   let confidence = Number(obj.confidence);
   if (!Number.isFinite(confidence)) confidence = 0;
   const species = str(obj.species).toLowerCase();
-  const warning = checkSpecies(species, roster);
+  const hint = hintFlag(species, expectedSpecies);
+  const rosterFlag = checkSpecies(species, roster);
+  const warnings = [rosterFlag, hint && hint.text].filter(Boolean);
+  const warning = warnings.length ? warnings.join('; ') : null;
+  const capped = !!rosterFlag || !!(hint && !hint.malformed);
   const solo = soloTags(prompt, str(obj.negative));
   const neg = cleanNegative(solo.prompt, solo.negative, description);
   confidence = Math.min(1, Math.max(0, confidence));
-  if (warning) confidence = Math.min(confidence, 0.4);
+  if (capped) confidence = Math.min(confidence, 0.4);
   return {
     match, confidence, reason: [str(obj.reason).replace(/([^.!?])$/, '$1.'), warning ? `Warning: ${warning}.` : ''].filter(Boolean).join(' '), name: str(obj.name),
     species, species_phrase: str(obj.species_phrase), outfit: str(obj.outfit),
@@ -204,7 +219,8 @@ function validate(task) {
   if (task.source === SOURCE_DESCRIBE) {
     return resp.length >= 60 ? { ok: true } : { ok: false, reason: `description too short (${resp.length} chars)` };
   }
-  return normalizeProposal(parseJsonObject(resp), (task.promptContext || {}).roster, (task.promptContext || {}).description)
+  const tc = task.promptContext || {};
+  return normalizeProposal(parseJsonObject(resp), tc.roster, tc.description, tc.expectedSpecies)
     ? { ok: true } : { ok: false, reason: 'reply is not a JSON object with a usable comma-separated "prompt"' };
 }
 
@@ -225,7 +241,7 @@ function applyRegen({ task }) {
     writeFile(desc, ctx.requestId, { status: 'done', description: resp });
     return { file: path.join(desc, `${ctx.requestId}.json`), chars: resp.length };
   }
-  const proposal = normalizeProposal(parseJsonObject(resp), ctx.roster, ctx.description);
+  const proposal = normalizeProposal(parseJsonObject(resp), ctx.roster, ctx.description, ctx.expectedSpecies);
   if (!proposal) {
     writeFile(res, ctx.requestId, { status: 'error', error: 'the writer reply held no usable prompt' });
     return { skipped: true, reason: `${ctx.requestId}: no usable proposal` };

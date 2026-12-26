@@ -246,6 +246,25 @@ def character(slug):
     return (jsonify(c), 200) if c else (jsonify({"error": "not found"}), 404)
 
 
+@app.route("/api/characters/<slug>/history/compact", methods=["POST"])
+def character_history_compact(slug):
+    """FF-3/3d: the sim posts this when a life ends. Writes a compacted record; the raw log is never deleted."""
+    if store.get(slug) is None:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"error": "body must be a JSON object"}), 400
+    try:
+        env = history.compact_history(slug, b.get("archive_link"), b.get("sim_date", ""))
+    except history.InvalidEnvelope as e:
+        return jsonify({"error": "malformed envelope", "details": e.errors}), 400
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except history.UnreadableHistory as e:
+        return jsonify({"error": "history log unreadable; nothing written", "lines": e.lines}), 500
+    return jsonify({"ok": True, "event_id": env["event_id"]}), 201
+
+
 @app.route("/api/characters/<slug>/history", methods=["GET", "POST"])
 def character_history(slug):
     """The character's append-only event log (FF-3/3a, server/core/history.py). POST is sent by the sim when an event happens; nothing polls."""
@@ -255,6 +274,8 @@ def character_history(slug):
         events, unreadable = history.read_events(slug)
         return jsonify({"slug": slug, "events": events, "unreadable_lines": unreadable})
     b = request.get_json(silent=True)
+    if isinstance(b, dict) and b.get("type") == history.COMPACTED:
+        return jsonify({"error": "compacted events go through POST /api/characters/<slug>/history/compact"}), 400
     if isinstance(b, dict) and b.get("type") in (death.DEATH_TYPE, death.REVERSAL_TYPE):
         return jsonify({"error": "death events go through POST /api/characters/<slug>/death and POST /api/characters/<slug>/death/<n>/reverse"}), 400
     try:

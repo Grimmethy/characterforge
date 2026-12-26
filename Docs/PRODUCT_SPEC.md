@@ -72,6 +72,8 @@ See `Docs/AM_INTEGRATION.md`.
    `<slug>.history.jsonl` of opaque sim-core events (`server/core/history.py`), and death notes are
    a special event type. CharacterForge validates only the envelope (`event_id`, `sim_date`, `type`,
    `payload`, `version`) and passes `payload` through untouched; the payload format is pending sim-core. Reconcile with the character_generator_system idea before the Story plugin starts.
+   **Event types (FF-3/3d).** `converted` (payload passed through, e.g. from/to faction or form), `captured` and `released` (captivity) are history events: they are never dropped by compaction and are listed in the `life_summary` of a compacted record. `compacted` is posted only by the sim, through `POST /api/characters/<slug>/history/compact` with `{archive_link, sim_date}`; the server builds `life_summary` (every converted/captured/released and death/reversal event, in file order) and records `kept_count` and `kept_ids`. `archive_link` is the path or URI of the archived raw history log, supplied by the sim; CharacterForge never deletes the raw log and never rewrites or truncates its lines. A raw `compacted` posted to the generic history route is refused. The sim posts each event when it happens; nothing polls.
+
 3. **D&D sheet render/export** (Markdown table vs printable PDF): not built.
 4. **Wiring applied 2026-09-29** (plugins.json entry, `character_content` domain); it becomes
    active once the live agent-manager checkout has core PR #503 (see AM_INTEGRATION.md). Not yet

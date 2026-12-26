@@ -8,9 +8,19 @@ Back to the [[doc/index/characterforge|repo map]].
 - `am/character-autofill.js` -- Generates draft content for blank character sections in CharacterForge.
 - `am/character-interview.js` -- Generates and applies character interview tasks for the CharacterForge agent manager.
 
+## death
+
+- `am/death-account.js` -- It drafts death account text from request files and posts it to a server.
+- `am/death-account.register.test.js` -- am/death-account.register.test.js tests that the death account source registers once and generates tasks for unaccounted deaths.
+- `am/death-account.test.js` -- am/death-account.test.js tests death account task generation, validation, skipping logic, and death index calculation.
+
+## prompts
+
+- `am/prompts.death.test.js` -- Tests the deathAccountPrompt module's plan and implement functions with various prompt contexts.
+- `am/prompts.js` -- A JavaScript module exporting planPrompt, implementPrompt, and deathAccountPrompt functions for creative writing tasks.
+
 ## other
 
 - `am/common.js` -- Shared utilities for the CharacterForge agent manager including file paths, JSON helpers, and task validation.
-- `am/prompts.js` -- Generates character interview prompts for planning and implementing creative writing tasks.
 - `am/regen-prompt.js` -- Generates regeneration prompts from sprite images via vision and writer model steps.
 <!-- wiki-index:end -->

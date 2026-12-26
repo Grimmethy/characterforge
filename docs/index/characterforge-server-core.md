@@ -12,7 +12,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `server/core/death.py` -- The file defines death event types, validation, recording, reversal, and account functions for a history log system.
 - `server/core/drafts.py` -- Manages character autofill draft files including creation, listing, and resolution.
 - `server/core/handoff_client.py` -- Posts image or slot hand-offs to PromptForge via multipart form uploads.
-- `server/core/history.py` -- Append-only per-character event log stored as JSONL files.
+- `server/core/history.py` -- It defines an append-only per-character event log with envelope validation, locking, and history compaction.
 - `server/core/images.py` -- Manages neutral reference images for characters via PromptForge rendering and manual upload.
 - `server/core/importer.py` -- Imports character data from PromptForge and SecondBrain sources into the CharacterForge store.
 - `server/core/jobs.py` -- It defines file-based job submission and status functions for an interview system.

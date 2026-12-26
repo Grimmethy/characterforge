@@ -22,5 +22,5 @@ Back to the [[doc/index/characterforge|repo map]].
 ## other
 
 - `am/common.js` -- Shared utilities for the CharacterForge agent manager including file paths, JSON helpers, and task validation.
-- `am/regen-prompt.js` -- Generates regeneration prompts from sprite images via vision and writer model steps.
+- `am/regen-prompt.js` -- The file defines two task sources for describing sprites and writing regeneration prompts.
 <!-- wiki-index:end -->

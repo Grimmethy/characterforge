@@ -16,7 +16,7 @@ process.env.CHARACTERFORGE_JOBS_DIR = JOBS;
 process.env.CHARACTERFORGE_DIR = CHARS;
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 
-const { nextDeathAccountTask, applyDeathAccount, validateAccount } = require('../am/death-account.js');
+const { nextDeathAccountTask, applyDeathAccount, validateAccount, deathIndex } = require('../am/death-account.js');
 
 const none = () => false;
 
@@ -84,6 +84,23 @@ test('apply returns retry on a stubbed http connection error', async () => {
       task: { implementResponse: 'A story.', promptContext: { slug: 'Mira', deathEventId: 'd1' } },
     });
     assert.equal(result.status, 'retry');
+  } finally {
+    http.request = original;
+  }
+});
+
+test('a death not in the history log gives index 0 and apply does not store it', async () => {
+  writeHistory('Mira', [death('d1')]);
+  assert.equal(deathIndex('Mira', 'dX'), 0);
+  const original = http.request;
+  let called = false;
+  http.request = () => { called = true; throw new Error('http must not be called'); };
+  try {
+    const result = await applyDeathAccount({
+      task: { implementResponse: 'A story.', promptContext: { slug: 'Mira', deathEventId: 'dX' } },
+    });
+    assert.equal(result.status, 'retry');
+    assert.equal(called, false);
   } finally {
     http.request = original;
   }

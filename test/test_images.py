@@ -129,6 +129,19 @@ class Images(unittest.TestCase):
         self.assertEqual((meta["source"], meta["prompt"]), ("promptforge", "the prompt"))
         images.delete("Img_Goat")
 
+    def test_run_does_not_error_and_saves_render_profile_and_licence_note(self):
+        # regression: _run must call spec_for(slug, seed) and read the flat spec, not unpack a (spec, profile_meta) pair
+        SEEN.clear()
+        j = wait(images.generate("Img_Goat", seed=3))
+        self.assertNotEqual(j["status"], "error", j)
+        self.assertEqual(j["status"], "done", j)
+        meta = images.info("Img_Goat")
+        self.assertIn("render_profile", meta)
+        self.assertIn("licence_note", meta)
+        self.assertTrue(meta["render_profile"])
+        self.assertIsInstance(meta["licence_note"], str)
+        images.delete("Img_Goat")
+
     def test_default_outfit_is_applied_and_the_negative_blocks_nudity_and_blood(self):
         store.save({"name": "Img Dressed", "keywords": "1girl, goblin", "default_outfit": ["female", "fantasy", "scavenger", "rags"]})
         try:

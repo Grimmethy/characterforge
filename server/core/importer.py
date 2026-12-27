@@ -27,9 +27,12 @@ from . import store
 
 logger = logging.getLogger(__name__)
 
+# The other repos are looked for beside this one; the environment variables override that.
+SIBLINGS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 PF_DIR = os.environ.get("PROMPTFORGE_CHARACTERS_DIR") or os.path.join(
-    os.environ.get("PROMPTFORGE_DATA_DIR") or "<repos>/promptforge-manual/data", "characters")
-SB_DIR = os.path.join(os.environ.get("SECOND_BRAIN_DIR") or "<repos>/SecondBrain", "Characters")
+    os.environ.get("PROMPTFORGE_DATA_DIR") or next(
+        (p for p in (os.path.join(SIBLINGS, "promptforge-manual", "data"),) if os.path.isdir(p)), os.path.join(SIBLINGS, "promptforge", "data")), "characters")
+SB_DIR = os.path.join(os.environ.get("SECOND_BRAIN_DIR") or os.path.join(SIBLINGS, "SecondBrain"), "Characters")
 
 MAX_NOTE_CHARS = 6000  # bigger vault notes are documents, not character sketches
 

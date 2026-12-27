@@ -15,3 +15,7 @@ graphify-out/
 task-logs/
 images/
 libraries/
+
+# Your own render profiles stay here; the neutral example ships.
+data/render-profiles/*
+!data/render-profiles/example-flat-sticker.json

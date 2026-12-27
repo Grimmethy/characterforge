@@ -20,7 +20,7 @@ PIPPIN = ("---\n" + json.dumps(FRONT, indent=2) + "\n---\n# Pippin\n\n"
           "## Keywords\n\n1girl, gnome, (green robe:1.2)\n\n"
           "## Personality\n\nKind, stubborn.\n\n"
           "## Backstory\n\nShe keeps a library.\n\n"
-          "## Canon addenda\n\n- married to Tam\n- loves tea\n")
+          "## Canon addenda\n\n- best friends with Tam\n- loves tea\n")
 
 
 class MergeTest(unittest.TestCase):
@@ -72,11 +72,11 @@ class MergeTest(unittest.TestCase):
     def test_rename_updates_name_line_and_frontmatter_only(self):
         self.put()
         c = store.get("Pippin")
-        c.update(name="Pippin Tulipson", slug="Pippin")
-        c["answers"] = dict(c["answers"], name="Pippin Tulipson")
+        c.update(name="Pippin Reed", slug="Pippin")
+        c["answers"] = dict(c["answers"], name="Pippin Reed")
         r = store.save_detail(c)
         text = self.read()
-        self.assertIn("\n# Pippin Tulipson\n", text)
+        self.assertIn("\n# Pippin Reed\n", text)
         self.assertIn("long hand-written description", text)
         self.assertIn("## Canon addenda", text)
         self.assertIn("mystery_key", text)

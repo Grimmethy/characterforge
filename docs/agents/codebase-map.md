@@ -64,7 +64,6 @@ rows by hand. The last column of each table, Context, holds wiki links only.
 | File | What it is for | Context |
 |---|---|---|
 | `data/render-profiles/example-flat-sticker.json` | Defines rendering parameters for a flat sticker image with plain white background and centered composition. | [[doc/index/characterforge-data-render-profiles]] |
-| `data/render-profiles/sgc-mascots.json` | Defines a flat vector mascot style for image generation using Nova Furry XL. | [[doc/index/characterforge-data-render-profiles]] |
 
 ## Section 8 — `data/rulesets/`
 
@@ -97,9 +96,7 @@ rows by hand. The last column of each table, Context, holds wiki links only.
 
 | File | What it is for | Context |
 |---|---|---|
-| `samples/Barbarian_Goat.md` | A character reference sheet for a sample character berserker with metadata and keywords for image generation. | [[doc/index/characterforge-samples]] |
-| `samples/Bard_Goat.md` | Character reference sheet for a bard goat NPC in a tabletop RPG campaign. | [[doc/index/characterforge-samples]] |
-| `samples/shop-sample.md` | description withheld by the privacy check | [[doc/index/characterforge-samples]] |
+| `samples/Example_Fox.md` | A made-up sample character. | [[doc/index/characterforge-samples]] |
 
 ## Section 13 — `scripts/`
 

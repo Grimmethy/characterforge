@@ -27,3 +27,13 @@ Layout: `server/app.py` (Flask API), `server/core/{questions,store,importer,jobs
 `Docs/PRODUCT_SPEC.md` (decisions + open items).
 
 Per-account libraries (FF-1): each request's `X-Account-Id` header picks an isolated library under `libraries/<account-id>/`. The owner (no header) keeps the existing `characters/` folder. Tier caps are configured in `data/tiers.json` (shipped empty: `{}`), which maps tier name to max characters. Until the owner fills in tiers, any non-owner account gets **403 account not configured**. When a configured account hits its cap, creation returns **409** with a clear message and the library is byte-identical to before (nothing is written or deleted). The cap is checked at creation time only; edits to existing characters never trigger it. No polling or timer is involved.
+
+## Yours stays yours
+Characters, pictures, drafts and your own render profiles are ignored by git. The repo ships one made-up sample.
+
+## Part of a family
+Each tool is its own small Flask app with a browser page, and also opens as a tab in Agent Manager's dashboard.
+PromptForge (stills) -> SceneForge (layered scenes) -> VideoForge (moving clips) -> CutForge (the finished film).
+StageForge (3D staging) and VoiceForge (voice, music, sound) are planned pieces.
+
+MIT licence. The models and their weights have their own licences: check those before you use the output commercially.

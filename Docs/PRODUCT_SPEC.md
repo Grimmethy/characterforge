@@ -81,4 +81,4 @@ See `Docs/AM_INTEGRATION.md`.
 5. ~~New vault notes~~ **Done:** a systemd user path unit (plus one import at login, no timer) imports them
    automatically (`deploy/install-vault-trigger.sh`; see AM_INTEGRATION.md). Notes an entry is
    *appended* to are not re-imported (imports never overwrite).
-6. More sample characters (only sample character, Bard Goat, Pippin so far).
+6. More sample characters (only Example Fox so far).

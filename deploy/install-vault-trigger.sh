@@ -13,7 +13,7 @@
 # Installing again removes a 30-minute timer an earlier version left.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-VAULT="${SECOND_BRAIN_DIR:-<repos>/SecondBrain}/Characters"
+VAULT="${SECOND_BRAIN_DIR:-$(dirname "$REPO")/SecondBrain}/Characters"
 NAME="characterforge-vault-import"
 CHARS=""   # default: the repo's own characters/ (set only for testing against a scratch directory)
 UNINSTALL=0

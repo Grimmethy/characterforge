@@ -1,5 +1,6 @@
 """History compaction, conversion and captivity events (FF-3/3d). Run from the repo root: python3 -m unittest tests.test_history_compaction -v
-Synthetic data only; every test points store.USER_DIR and store.SAMPLE_DIR at its own temp folders."""
+Synthetic data only; every test points store.USER_DIR and store.SAMPLE_DIR at its own temp folders.
+Route tests need Flask and are skipped when it is not installed; the core compaction tests do not."""
 import json
 import os
 import shutil
@@ -9,10 +10,16 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 from core import death, history, jobs, store  # noqa: E402
-import app as server_app  # noqa: E402
+try:
+    import app as server_app  # noqa: E402  (needs flask)
+    HAS_FLASK = True
+except ModuleNotFoundError:
+    server_app = None
+    HAS_FLASK = False
 
 BODY = "# Mira\n\nA test courier.\n\n## Keywords\n\n1girl, courier\n\n## Backstory\n\nSynthetic.\n"
 ARCHIVE = "archive/Mira.raw.history.jsonl"
+NEED_FLASK = unittest.skipUnless(HAS_FLASK, "flask not installed; route test skipped")
 
 
 def _env(event_id, type_, payload):
@@ -45,7 +52,7 @@ class _Base(unittest.TestCase):
         self.addCleanup(restore)
         with open(os.path.join(self.tmp, "Mira.md"), "w", encoding="utf-8") as fh:
             fh.write("---\n{\"name\": \"Mira\"}\n---\n" + BODY)
-        self.client = server_app.app.test_client()
+        self.client = server_app.app.test_client() if HAS_FLASK else None
 
     def _raw(self):
         with open(history.history_path("Mira"), "rb") as fh:
@@ -53,6 +60,7 @@ class _Base(unittest.TestCase):
 
 
 class CompactionTest(_Base):
+    @NEED_FLASK
     def test_compacted_event_keeps_archive_link_and_get_returns_it(self):
         history.append_event("Mira", _env("c1", history.CONVERTED, {"from": "human", "to": "elf"}))
         rec = history.compact_history("Mira", ARCHIVE, "1204-06-01")
@@ -63,6 +71,13 @@ class CompactionTest(_Base):
         compacted = [e for e in resp.get_json()["events"] if e["type"] == history.COMPACTED]
         self.assertEqual(len(compacted), 1)
         self.assertEqual(compacted[0]["payload"]["archive_link"], ARCHIVE)
+
+    def test_compacted_record_stores_archive_link(self):
+        history.append_event("Mira", _env("c1", history.CONVERTED, {"from": "human", "to": "elf"}))
+        rec = history.compact_history("Mira", ARCHIVE, "1204-06-01")
+        self.assertEqual(rec["type"], history.COMPACTED)
+        self.assertEqual(rec["sim_date"], "1204-06-01")
+        self.assertEqual(rec["payload"]["archive_link"], ARCHIVE)
 
     def test_conversion_and_captivity_survive_into_summary_in_order(self):
         history.append_event("Mira", _env("c1", history.CONVERTED, {"from": "human", "to": "elf"}))
@@ -106,6 +121,7 @@ class CompactionTest(_Base):
             history.compact_history("Mira", "   ")
         self.assertEqual(self._raw(), before)
 
+    @NEED_FLASK
     def test_compact_route_writes_record(self):
         history.append_event("Mira", _env("c1", history.CONVERTED, {"to": "elf"}))
         resp = self.client.post("/api/characters/Mira/history/compact", json={"archive_link": ARCHIVE})
@@ -113,11 +129,38 @@ class CompactionTest(_Base):
         self.assertEqual(self.client.post("/api/characters/Mira/history/compact",
                                           json={"archive_link": ""}).status_code, 400)
 
+    @NEED_FLASK
     def test_raw_compacted_post_refused_on_generic_route(self):
         resp = self.client.post("/api/characters/Mira/history",
                                 json=_env("z1", history.COMPACTED, {"archive_link": ARCHIVE, "life_summary": []}))
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(history.read_events("Mira")[0], [])
+
+
+class CompactionGapTest(_Base):
+    def test_repeated_captured_events_are_both_kept(self):
+        history.append_event("Mira", _env("k1", history.CAPTURED, {"by": "raiders"}))
+        history.append_event("Mira", _env("k2", history.CAPTURED, {"by": "bandits"}))
+        rec = history.compact_history("Mira", ARCHIVE)
+        summary = rec["payload"]["life_summary"]
+        self.assertEqual([s["event_id"] for s in summary], ["k1", "k2"])
+        self.assertEqual([s["type"] for s in summary], [history.CAPTURED, history.CAPTURED])
+        self.assertEqual(rec["payload"]["kept_count"], 2)
+
+    def test_dismissed_sighting_stays_raw_and_is_excluded_from_summary(self):
+        sighting = _env("s1", "sighting", {"note": "far north"})
+        history.append_event("Mira", sighting)
+        history.append_event("Mira", _env("c1", history.CONVERTED, {"to": "elf"}))
+        sighting_line = (json.dumps(sighting, ensure_ascii=False) + "\n").encode("utf-8")
+        before = self._raw()
+        self.assertIn(sighting_line, before)
+        rec = history.compact_history("Mira", ARCHIVE)
+        after = self._raw()
+        self.assertTrue(after.startswith(before))
+        self.assertIn(sighting_line, after)
+        ids = [s["event_id"] for s in rec["payload"]["life_summary"]]
+        self.assertNotIn("s1", ids)
+        self.assertEqual(ids, ["c1"])
 
 
 if __name__ == "__main__":

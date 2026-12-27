@@ -10,5 +10,5 @@ Back to the [[doc/index/characterforge|repo map]].
 - `web/index.html` -- A web interface for creating, managing, and classifying fictional characters with interview-based drafting.
 - `web/linked-sections.js` -- Pure helpers for managing linked image sections in the editor.
 - `web/sidebar-filters.js` -- Manages sidebar filter state and active count for a character list interface.
-- `web/style.css` -- Styles a dark/light theme UI for browsing and managing image links with drag-and-drop support.
+- `web/style.css` -- It defines CSS variables, layout styles, and component styles for a dark-themed web interface with image galleries and link management.
 <!-- wiki-index:end -->

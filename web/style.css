@@ -51,3 +51,5 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 .lstrip .plusCard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:96px;min-height:96px;border:2px dashed var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}.lstrip .plusCard:hover,.lstrip .plusCard:focus-visible{border-color:var(--acc)}.plusCircle{width:36px;height:36px}
 /* the enlarged picture: fit on screen first, a click shows the file at its own size */
 #linkzoom{position:fixed;inset:0;z-index:50;display:flex;overflow:auto;background:rgba(0,0,0,.88);cursor:zoom-out}#linkzoom[hidden]{display:none}#linkzoom img{margin:auto;max-width:96vw;max-height:96vh;object-fit:contain;cursor:zoom-in}#linkzoom[data-mode="full"] img{max-width:none;max-height:none;cursor:zoom-out}
+
+@media (max-width:700px){body{flex-direction:column;height:100vh}#side{width:100%;max-height:40%;overflow:auto}#main{flex:1;min-height:0;overflow:auto}}

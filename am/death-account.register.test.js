@@ -21,10 +21,11 @@ process.env.CHARACTERFORGE_DIR = charDir;
 process.env.CHARACTERFORGE_JOBS_DIR = jobsDir;
 
 const registered = [];
+let captured = null;
 const stubs = {
   'agent-manager/src/task-source-registry.js': { registerTaskSource: (name, cfg) => registered.push({ name, cfg }) },
   'agent-manager/src/task-sources.js': { taskIdExistsInQueue: () => false },
-  'agent-manager/src/domain-apply-route.js': { registerDomainApply: () => {} },
+  'agent-manager/src/domain-apply-route.js': { registerDomainApply: (domain, fn) => { captured = fn; } },
 };
 const origLoad = Module._load;
 Module._load = function (request, ...rest) {
@@ -94,4 +95,33 @@ test('a death with its own account and no other request yields no task', () => {
   ]);
   request('ana', 'd1');
   assert.deepStrictEqual(drain(), []);
+});
+
+test('the domain handler routes character_death_account to applyDeathAccount with { task }', () => {
+  require('../register.js');
+  assert.strictEqual(typeof captured, 'function');
+  const task = { id: 't-death', source: 'character_death_account' };
+  const orig = da.applyDeathAccount;
+  const calls = [];
+  da.applyDeathAccount = (arg) => { calls.push(arg); return 'death-result'; };
+  try {
+    assert.strictEqual(captured({ task }), 'death-result');
+  } finally {
+    da.applyDeathAccount = orig;
+  }
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(calls[0], { task });
+});
+
+test('the domain handler does not route other sources to applyDeathAccount and throws for unknown ones', () => {
+  require('../register.js');
+  const orig = da.applyDeathAccount;
+  let called = 0;
+  da.applyDeathAccount = () => { called++; return 'x'; };
+  try {
+    assert.throws(() => captured({ task: { id: 't-other', source: 'not_a_real_source' } }), /unknown source/);
+  } finally {
+    da.applyDeathAccount = orig;
+  }
+  assert.strictEqual(called, 0);
 });

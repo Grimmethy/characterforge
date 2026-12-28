@@ -183,11 +183,21 @@ test('an empty roster flags the species and never passes silently at high confid
 
 test('a roster species passes cleanly, compound words included ("goat-like creature")', () => {
   assert.strictEqual(rp.checkSpecies('pig', liveRoster), null);
+  assert.strictEqual(rp.checkSpecies('', liveRoster), null);
   assert.strictEqual(rp.checkSpecies('goat-like creature', liveRoster), null);
   assert.match(rp.checkSpecies('rabbit', []), /species roster unavailable: check the sprite/);
   const p = rp.normalizeProposal({ ...proposal, species: 'pig', confidence: 0.8 }, liveRoster);
   assert.strictEqual(p.confidence, 0.8);
   assert.strictEqual(p.species_warning, null);
+});
+
+test('a hint that matches the species, or an empty species, is never flagged', () => {
+  const same = rp.normalizeProposal({ ...proposal, species: 'pig-like', confidence: 0.9 }, liveRoster, '', 'pig');
+  assert.strictEqual(same.species_warning, null);
+  assert.strictEqual(same.confidence, 0.9);
+  const empty = rp.normalizeProposal({ ...proposal, species: '', confidence: 0.9 }, liveRoster, '', 'goat');
+  assert.strictEqual(empty.species_warning, null);
+  assert.strictEqual(empty.confidence, 0.9);
 });
 
 test('normalizeProposal returns the cleaned negative and what it dropped; the prompt changes only by "solo"', () => {

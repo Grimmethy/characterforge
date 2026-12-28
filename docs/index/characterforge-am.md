@@ -11,7 +11,7 @@ Back to the [[doc/index/characterforge|repo map]].
 ## death
 
 - `am/death-account.js` -- It drafts death account text from request files and posts it to a server.
-- `am/death-account.register.test.js` -- am/death-account.register.test.js tests that the death account source registers once and generates tasks for unaccounted deaths.
+- `am/death-account.register.test.js` -- Tests character death account wiring by stubbing agent-manager modules and verifying task registration, death event handling, and domain routing.
 - `am/death-account.test.js` -- am/death-account.test.js tests death account task generation, validation, skipping logic, and death index calculation.
 
 ## prompts

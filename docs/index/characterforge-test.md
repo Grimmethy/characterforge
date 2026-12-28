@@ -30,15 +30,15 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/test_linked_trash.py` -- Tests for linked image trash, purge, and restore functionality.
 - `test/test_regen.py` -- Tests the image regeneration workflow including validation, submission, and status polling.
 - `test/test_render_profile_load.py` -- Tests that a render profile JSON file conforms to its expected schema.
-- `test/test_render_profiles.py` -- Tests render profile resolution, validation, and image generation for the CharacterForge server.
+- `test/test_render_profiles.py` -- The file defines a Python unittest test class with seven test methods for render profile functionality.
 - `test/test_rulesets.py` -- Tests for D&D 2024 ruleset data completeness and the rulesets engine.
 - `test/test_sample_shadow.py` -- Tests that user entries shadow shipped samples with the same slug in the store.
 - `test/test_search_rank.py` -- Tests search ranking priority of name matches, multi-term queries, and sort order stability.
 - `test/test_sheet.py` -- Tests character sheet API routes, validation, and derived values using Flask test client.
 - `test/test_squad_validation.py` -- Tests that squad validation rejects invalid members and accepts valid ones on both save paths.
 - `test/test_squads.py` -- Tests validation and rendering logic for squad creation and member constraints.
-- `test/test_store_import.py` -- Tests for the character importer and store.
-- `test/test_store_merge.py` -- Tests that the store merges edits into markdown files without re-rendering preserved sections.
+- `test/test_store_import.py` -- Tests store and importer functionality including folding in sources, carrying over render fields, idempotency, error logging, and UTF-8 handling.
+- `test/test_store_merge.py` -- The file contains Python unit tests verifying that the store module merges edits into markdown files without dropping unmodeled content.
 - `test/test_vault_trigger.py` -- Tests the vault import systemd trigger installation, uninstallation, and import behavior.
 
 ## other
@@ -47,7 +47,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/api.test.js` -- Tests the web API helper for correct request formatting and error handling.
 - `test/common.writeJsonAtomic.test.js` -- Tests atomic JSON writing and JSON reading with missing and truncated file handling.
 - `test/death-account.test.js` -- Tests the death-account module's nextDeathAccountTask, applyDeathAccount, and validateAccount functions.
-- `test/regen-prompt.test.js` -- The file contains JavaScript tests for a regen-prompt module including registration, task flow, proposal normalization, and validation.
+- `test/regen-prompt.test.js` -- The file contains JavaScript tests for a regen-prompt module including registration, task flow, and validation tests.
 - `test/sidebar-filters.test.js` -- Tests for sidebar filter logic including initial state, active count, and summary text.
 - `test/tab.test.js` -- Tests the CharacterForge dashboard tab script's startup and iframe embedding behavior.
 <!-- wiki-index:end -->

@@ -46,7 +46,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/__init__.py` -- Makes test/ a package to import repo test files instead of the standard library test package.
 - `test/api.test.js` -- Tests the web API helper for correct request formatting and error handling.
 - `test/common.writeJsonAtomic.test.js` -- Tests atomic JSON writing and JSON reading with missing and truncated file handling.
-- `test/death-account.test.js` -- Tests the death-account module's nextDeathAccountTask, applyDeathAccount, and validateAccount functions.
+- `test/death-account.test.js` -- Tests for death account task selection, validation, application, and indexing.
 - `test/regen-prompt.test.js` -- The file contains JavaScript tests for a regen-prompt module including registration, task flow, and validation tests.
 - `test/sidebar-filters.test.js` -- Tests for sidebar filter logic including initial state, active count, and summary text.
 - `test/tab.test.js` -- Tests the CharacterForge dashboard tab script's startup and iframe embedding behavior.

@@ -5,5 +5,5 @@ Back to the [[doc/index/characterforge|repo map]].
 
 ## files
 
-- `docs/agents/codebase-map.md` -- It is a markdown document listing files in a project with their purposes and wiki links.
+- `docs/agents/codebase-map.md` -- It lists files in a characterforge project with descriptions and wiki context links.
 <!-- wiki-index:end -->

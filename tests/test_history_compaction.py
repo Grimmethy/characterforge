@@ -44,7 +44,7 @@ class _Base(unittest.TestCase):
             shutil.rmtree(jobs_tmp, ignore_errors=True)
         self.addCleanup(restore)
         with open(os.path.join(self.tmp, "Mira.md"), "w", encoding="utf-8") as fh:
-            fh.write("---\n{\"name\": \"Mira\"}\n---\n" + BODY)
+            fh.write("---\n{\"name\": \"Mira\", \"protected\": false}\n---\n" + BODY)
         self.client = server_app.app.test_client()
 
     def _raw(self):

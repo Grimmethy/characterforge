@@ -49,7 +49,7 @@ def user_dir():
 #   neutral_text / neutral_negative  extra keywords / negatives used ONLY for this character's neutral
 #               reference image (e.g. to keep a scavenger's rags fully covering)
 META_KEYS = ("kind", "species", "faction", "role", "project", "tags", "status", "archetype", "form",
-             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members", "group", "sheet", "render_profile")
+             "forms", "conditions", "generated", "neutral_text", "neutral_negative", "members", "group", "sheet", "render_profile", "favourite")
 
 # Body words that identify a species when none is set explicitly (first match wins, so the
 # specific animals are checked before the generic human fallbacks below).
@@ -473,6 +473,8 @@ def save_detail(c):
             stored = _parse(slug, fh.read(), False)
         c = {**{k: v for k, v in stored.items() if k in PARTIAL_KEYS and k not in c}, **c}
         name = name or stored["name"]
+        if "favourite" not in c and "favourite" in stored:
+            c["favourite"] = stored["favourite"]  # a partial save keeps the stored favourite
         c["protected"] = stored["protected"]  # server-owned: a save never changes it, whatever the body says
     c = dict(c, name=name or slug)
     if not os.path.isfile(path):
@@ -485,6 +487,8 @@ def save_detail(c):
             c["protected"] = False
         else:
             raise ValueError("origin must be 'sim' or absent, got %r" % (origin,))
+    if "favourite" in c and not isinstance(c["favourite"], bool):
+        raise ValueError("favourite must be true or false, got %r" % (c["favourite"],))
     if c.get("kind") == "squad":
         validate_squad(c)
     validate_group_link(c)

@@ -254,8 +254,34 @@ def character_history_compact(slug):
     b = request.get_json(silent=True)
     if not isinstance(b, dict):
         return jsonify({"error": "body must be a JSON object"}), 400
+    from core import compaction
     try:
-        env = history.compact_history(slug, b.get("archive_link"), b.get("sim_date", ""))
+        env = compaction.compact_character(slug, store.get(slug), b.get("archive_link"), b.get("sim_date", ""))
+    except compaction.CompactionRefused as e:
+        return jsonify({"error": "character is %s and is never compacted" % e.reason}), 403
+    except history.InvalidEnvelope as e:
+        return jsonify({"error": "malformed envelope", "details": e.errors}), 400
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except history.UnreadableHistory as e:
+        return jsonify({"error": "history log unreadable; nothing written", "lines": e.lines}), 500
+    return jsonify({"ok": True, "event_id": env["event_id"]}), 201
+
+
+@app.route("/api/characters/<slug>/compact", methods=["POST"])
+def character_compact(slug):
+    """FF-9/9a: the owner or the sim requests compaction; POST is the only trigger, nothing polls. Protected or favourite is refused with 403."""
+    from core import compaction
+    c = store.get(slug)
+    if c is None:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return jsonify({"error": "body must be a JSON object"}), 400
+    try:
+        env = compaction.compact_character(slug, c, b.get("archive_link"), b.get("sim_date", ""))
+    except compaction.CompactionRefused as e:
+        return jsonify({"error": "character is %s and is never compacted" % e.reason}), 403
     except history.InvalidEnvelope as e:
         return jsonify({"error": "malformed envelope", "details": e.errors}), 400
     except ValueError as e:

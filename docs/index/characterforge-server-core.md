@@ -3,7 +3,12 @@
 <!-- wiki-index:start -->
 Back to the [[doc/index/characterforge|repo map]].
 
-## files
+## inventory
+
+- `server/core/inventory_cards.py` -- A Python module defining a make_card function that creates or updates draft cards for inventory pieces.
+- `server/core/inventory_routes.py` -- Flask route that accepts a piece and photos, creates a card, and stores photos with provenance digests.
+
+## other
 
 - `server/core/__init__.py` -- an empty file
 - `server/core/accounts.py` -- Manages per-account storage paths and tier-based character creation limits.
@@ -21,6 +26,6 @@ Back to the [[doc/index/characterforge|repo map]].
 - `server/core/regen.py` -- Files sprite regeneration requests through a two-step Agent Manager pipeline.
 - `server/core/rulesets.py` -- Loads JSON rulesets and derives character sheet values from them.
 - `server/core/sheet_page.py` -- Renders a printable character sheet as a single letter-size HTML page with print CSS.
-- `server/core/store.py` -- Stores character data as Markdown files with YAML frontmatter for PromptForge.
+- `server/core/store.py` -- The file defines character storage functions and constants for parsing Markdown notes with YAML frontmatter.
 - `server/core/test_jobs_death_account.py` -- Tests for the death-account request writer and finisher in core/jobs.py.
 <!-- wiki-index:end -->

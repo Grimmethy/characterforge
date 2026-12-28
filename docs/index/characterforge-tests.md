@@ -10,7 +10,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `tests/test_death_account.py` -- A Python unittest file testing death account recording, submission, and API routes.
 - `tests/test_death_notes.py` -- It contains Python unittest cases for death recording, reversal, rendering, and HTTP routes.
 - `tests/test_history.py` -- Tests the append-only history JSONL file API and its HTTP routes.
-- `tests/test_history_compaction.py` -- It contains Python unittest tests for history compaction, conversion, and captivity events.
+- `tests/test_history_compaction.py` -- It defines unittest cases for history compaction, conversion, and captivity events using synthetic data.
 - `tests/test_images_job_error.py` -- Tests for the images job rejection message helper function.
 - `tests/test_importer_logging.py` -- Tests that malformed YAML preset logging includes the file path and produces an error report entry.
 - `tests/test_phone_layout.py` -- Tests verify a CSS media query block stacks the body and adjusts side and main layout rules.

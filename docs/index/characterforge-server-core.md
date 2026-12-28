@@ -14,7 +14,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `server/core/handoff_client.py` -- Posts image or slot hand-offs to PromptForge via multipart form uploads.
 - `server/core/history.py` -- It defines an append-only per-character event log with envelope validation, locking, and history compaction.
 - `server/core/images.py` -- Manages neutral reference images for characters via PromptForge rendering and manual upload.
-- `server/core/importer.py` -- Imports character data from PromptForge and SecondBrain sources into the CharacterForge store.
+- `server/core/importer.py` -- It imports characters from YAML presets and markdown notes into a store, skipping existing slugs.
 - `server/core/jobs.py` -- It defines file-based job submission and status functions for an interview system.
 - `server/core/linked_images.py` -- Manages linked images attached to characters with storage, validation, and trash handling.
 - `server/core/questions.py` -- Loads character design questions from a JSON file into structured sections for the application.

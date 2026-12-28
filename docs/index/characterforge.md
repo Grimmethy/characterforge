@@ -22,9 +22,9 @@
 - [[doc/index/characterforge-samples|samples/]] -- 1 file
 - [[doc/index/characterforge-scripts|scripts/]] -- 1 file
 - [[doc/index/characterforge-server|server/]] -- 2 files
-- [[doc/index/characterforge-server-core|server/core/]] -- 18 files
+- [[doc/index/characterforge-server-core|server/core/]] -- 20 files
 - [[doc/index/characterforge-test|test/]] -- 36 files
-- [[doc/index/characterforge-tests|tests/]] -- 13 files
+- [[doc/index/characterforge-tests|tests/]] -- 16 files
 - [[doc/index/characterforge-ui|ui/]] -- 1 file
 - [[doc/index/characterforge-web|web/]] -- 6 files
 <!-- wiki-index:end -->

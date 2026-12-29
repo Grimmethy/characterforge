@@ -25,6 +25,15 @@ RELEASED = "released"
 COMPACTED = "compacted"
 LIFE_TYPES = frozenset((CONVERTED, CAPTURED, RELEASED))
 
+# FF-10/10a: body state events. The sim posts these when a body changes; nothing here polls or
+# runs on a timer. Payload schema is opaque to history.py -- only the envelope is validated.
+# `forms/<form>.json` and `data/body-parts.json` (MechanicsForge) are the source of part lists.
+BODY_PART_ADDED = "body_part_added"
+INJURED = "injured"
+HEALED = "healed"
+PART_REPLACED = "part_replaced"
+BODY_TYPES = frozenset((BODY_PART_ADDED, INJURED, HEALED, PART_REPLACED))
+
 _locks = {}
 _locks_guard = threading.Lock()
 

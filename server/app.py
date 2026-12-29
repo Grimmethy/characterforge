@@ -56,11 +56,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import accounts, archetypes, inventory_routes, death, drafts, handoff_client, history, images, importer, jobs, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
+from core import accounts, archetypes, bodystate, death, drafts, handoff_client, history, images, importer, jobs, inventory_routes, linked_images, questions, regen, rulesets, sheet_page, store  # noqa: E402
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 app = Flask(__name__, static_folder=None)
 inventory_routes.register(app)
+bodystate.register(app)
 
 
 # Account scoping (FF-1/1a, server/core/accounts.py): the X-Account-Id header picks the library for this request; no header = the owner, unchanged.

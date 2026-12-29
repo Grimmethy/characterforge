@@ -134,6 +134,14 @@ def _death_html(slug):
     return "<section><h2>Death notes</h2><ul>%s</ul></section>" % "".join(items)
 
 
+def _body_html(slug, form=""):
+    """The '## Body state' section for the web UI, derived from the history log (one derivation)."""
+    if not slug:
+        return ""
+    from core import bodystate
+    return bodystate.render_body_section(slug, form=form)
+
+
 def render(character, ruleset, sheet, derived):
     """The sheet page for `character` (the entry dict), `ruleset`, its `sheet` {ruleset, data} and the `derived` values."""
     data = sheet["data"]
@@ -149,6 +157,7 @@ def render(character, ruleset, sheet, derived):
         if body:
             parts.append("<section><h2>%s</h2>%s</section>" % (_e(sec["title"]), body))
     parts.append(_death_html(character.get("slug", "")))
+    parts.append(_body_html(character.get("slug", ""), form=character.get("form", "")))
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>%s - %s</title><style>%s</style></head><body><div class='page'>%s</div></body></html>" % (
                 _e(name), _e(ruleset.get("name", ruleset["id"])), _CSS, "".join(parts)))

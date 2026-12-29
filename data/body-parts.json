@@ -1,0 +1,48 @@
+[
+  {
+    "form": "human",
+    "parts": [
+      "head",
+      "left_arm",
+      "right_arm",
+      "left_hand",
+      "right_hand",
+      "torso",
+      "left_leg",
+      "right_leg",
+      "left_foot",
+      "right_foot"
+    ],
+    "source": "MechanicsForge"
+  },
+  {
+    "form": "goat",
+    "parts": [
+      "head",
+      "horn_left",
+      "horn_right",
+      "torso",
+      "left_foreleg",
+      "right_foreleg",
+      "left_hindleg",
+      "right_hindleg",
+      "tail"
+    ],
+    "source": "MechanicsForge"
+  },
+  {
+    "form": "pig",
+    "parts": [
+      "head",
+      "torso",
+      "left_front_leg",
+      "right_front_leg",
+      "left_back_leg",
+      "right_back_leg",
+      "tail",
+      "tusk_left",
+      "tusk_right"
+    ],
+    "source": "MechanicsForge"
+  }
+]

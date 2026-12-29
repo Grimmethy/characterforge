@@ -7,7 +7,7 @@ Storage (inside images.IMAGES_DIR, resolved at call time):
                                             millisecond time they were trashed); purge_trash() deletes them after one day
   images/<slug>/linked/.history/            older replaced pictures from before the trash existed (no longer written, never touched)
 
-A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, parts, rank?}; rank (1 = best) is
+A record is {id, file, role, tag, note, verdict, provenance, source {forge, file}, linkedAt, primary, star, parts, rank?}; star is a per-picture boolean (default false) that only update(star=...) sets, independent of primary; rank (1 = best) is
 set only by reorder() and the add/replace/role-change rules below, never by update(); id is
 12 lowercase hex chars and lives inside the record. Roles come from data/image-categories.json (at most
 MAX_PER_ROLE linked images per role). parts is reserved for the future character creator and stored verbatim. Nothing here reads, writes or deletes the neutral reference files, and no
@@ -27,7 +27,7 @@ from . import images, store
 
 CATEGORIES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "image-categories.json")
 VERDICTS = ("approved", "rejected", "needs-work")
-EDITABLE = ("role", "tag", "note", "verdict", "primary", "parts")
+EDITABLE = ("role", "tag", "note", "verdict", "primary", "star", "parts")
 MAX_PER_ROLE = 10
 HISTORY = ".history"
 TRASH = ".trash"
@@ -118,6 +118,7 @@ def _load(d, jname):
     if not _ID_RE.match(str(rec.get("id", ""))):
         return None
     rec.setdefault("primary", False)
+    rec.setdefault("star", False)
     rec.setdefault("parts", [])
     return rec
 
@@ -304,7 +305,7 @@ def add(slug, data_bytes, ext, role, tag="", note="", verdict="needs-work", prov
 def update(slug, image_id, **fields):
     """Change role, tag, note, verdict, primary and/or parts of one record (nothing else is editable); returns the record.
 
-    primary=True clears the flag on the entry's other records. A role change keeps the file name; the cap still applies."""
+    primary=True clears the flag on the entry's other records; star only sets this one record's flag. A role change keeps the file name; the cap still applies."""
     _entry(slug, write=True)
     unknown = sorted(set(fields) - set(EDITABLE))
     if unknown:
@@ -325,6 +326,8 @@ def update(slug, image_id, **fields):
             fields[k] = _text(fields[k], k)
     if "parts" in fields:
         fields["parts"] = _parts(fields["parts"])
+    if "star" in fields and not isinstance(fields["star"], bool):
+        raise ValidationError("star must be true or false")
     if "primary" in fields:
         if not isinstance(fields["primary"], bool):
             raise ValidationError("primary must be true or false")

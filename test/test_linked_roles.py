@@ -166,5 +166,48 @@ class RoleRouteTests(Base):
         self.assertEqual(row["primaryImage"], want)
 
 
+@unittest.skipIf(appmod is None, "Flask not installed")
+class StarRoleTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c = appmod.app.test_client()
+
+    def url(self, rec):
+        return "/api/characters/%s/images/%s" % (SLUG, rec["id"])
+
+    def stars(self):
+        return {r["id"]: r["star"] for r in self.c.get("/api/characters/%s/images" % SLUG).json["images"]}
+
+    def test_starring_two_pictures_keeps_both_stars(self):
+        a = L.add(SLUG, png(1), ".png", "pose")
+        b = L.add(SLUG, png(2), ".png", "pose")
+        self.assertEqual(self.c.patch(self.url(a), json={"star": True}).status_code, 200)
+        self.assertEqual(self.c.patch(self.url(b), json={"star": True}).status_code, 200)
+        self.assertEqual(self.stars(), {a["id"]: True, b["id"]: True})
+
+    def test_choosing_a_face_leaves_every_star_unchanged(self):
+        a, b, c = (L.add(SLUG, png(i), ".png", "pose") for i in range(3))
+        self.c.patch(self.url(a), json={"star": True})
+        self.c.patch(self.url(c), json={"star": True})
+        before = self.stars()
+        self.assertEqual(self.c.patch(self.url(b), json={"primary": True}).status_code, 200)
+        self.assertEqual(self.stars(), before)
+        self.assertEqual(before, {a["id"]: True, b["id"]: False, c["id"]: True})
+
+    def test_record_without_star_key_loads_as_not_starred(self):
+        a = L.add(SLUG, png(1), ".png", "pose")
+        jpath = os.path.splitext(L.file_path(SLUG, a["id"]))[0] + ".json"
+        with open(jpath, encoding="utf-8") as fh:
+            rec = json.load(fh)
+        rec["primary"] = True
+        with open(jpath, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        L._invalidate(SLUG)
+        with open(jpath, encoding="utf-8") as fh:
+            self.assertNotIn("star", json.load(fh))
+        self.assertIs(L.list_images(SLUG)[0]["star"], False)
+        self.assertEqual(L.primary_image(SLUG), "/api/characters/%s/images/%s/file" % (SLUG, a["id"]))
+
+
 if __name__ == "__main__":
     unittest.main()

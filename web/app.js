@@ -305,13 +305,14 @@ async function showLinked(c) {
   const t = await linkTarget(), ro = !!c.sample;
   $('linkinfo').textContent = recs.length ? `(${recs.length})` : '(none yet - add a file to a role below, or use Assign to... in another forge)';
   const rankable = !!t.rankable && !ro;
-  const fig = (r, full, pos, numbered) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"${rankable ? ' tabindex="0"' : ''}${numbered && pos === 1 ? ' class="best"' : ''}>${rankable ? '<button type="button" class="grip" aria-label="Drag to rank" title="Drag to rank (or Alt+Left / Alt+Right on the picture)">⋮⋮</button>' : ''}${numbered ? `<span class="rnum" title="Rank ${pos}${pos === 1 ? ' (best)' : ''}">${pos}</span>` : ''}<img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">primary</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'Unstar (no longer the primary image)' : 'Set as the primary image'}">${r.primary ? '★' : '☆'}</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to the trash and is deleted after 1 day">Replace</button>` : ''}`}</figure>`;
+  const fig = (r, full, pos, numbered) => `<figure data-id="${esc(r.id)}" title="${esc(r.note)}"${rankable ? ' tabindex="0"' : ''}${numbered && pos === 1 ? ' class="best"' : ''}>${rankable ? '<button type="button" class="grip" aria-label="Drag to rank" title="Drag to rank (or Alt+Left / Alt+Right on the picture)">⋮⋮</button>' : ''}${numbered ? `<span class="rnum" title="Rank ${pos}${pos === 1 ? ' (best)' : ''}">${pos}</span>` : ''}<img src="${linkBase()}/${esc(r.id)}/file" alt="">${r.primary ? '<span class="pmark">face</span>' : ''}${r.tag ? esc(r.tag) + '<br>' : ''}<span class="vbadge ${esc(r.verdict)}">${esc(r.verdict)}</span>${ro ? '' : `<br><button type="button" class="small star" data-star="${esc(r.id)}" data-on="${r.star ? 1 : 0}" title="${r.star ? 'Unstar this picture' : 'Star this picture'}">${r.star ? '★' : '☆'} star</button><button type="button" class="small face" data-face="${esc(r.id)}" data-on="${r.primary ? 1 : 0}" title="${r.primary ? 'This is the face picture (sidebar thumbnail)' : 'Use as the face picture (sidebar thumbnail)'}">${r.primary ? '◉' : '○'} face</button>${full ? `<button type="button" class="small" data-replace="${esc(r.id)}" title="Swap this one for a new file; the old one goes to the trash and is deleted after 1 day">Replace</button>` : ''}`}</figure>`;
   $('linkstrip').innerHTML = buildSections(t.categories || t.roles.map((id) => ({id, label: id})), recs, t.max_per_role || 10).map((s) =>
     `<details class="lsec" data-role="${esc(s.id)}"${openRoles.has(s.id) ? ' open' : ''}><summary>${esc(headerText(s))}${s.full ? ' <span class="pmark">full - replace one</span>' : ''}</summary><div class="lstrip">${s.recs.map((r, i) => fig(r, s.full, i + 1, s.ranked)).join('') || (ro || !s.missing ? '<span class="muted">none yet</span>' : '')}${ro || !s.missing ? '' : `<button type="button" class="plusCard" data-plus="${esc(s.id)}" aria-label="Add a picture for ${esc(s.label)}: open PromptForge with matching keywords" title="${s.missing} empty slot${s.missing === 1 ? '' : 's'}: open PromptForge with the prompts filled in for ${esc(s.label)}"><svg class="plusCircle" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 10v16M10 18h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="muted">${s.missing} empty</span></button>`}</div>${ro ? '' : s.full ? '<div class="muted">At 10/10: use Replace on a picture; the old file goes to history, nothing is deleted.</div>' : `<button type="button" class="small" data-add="${esc(s.id)}">Add file to ${esc(s.label)}</button>`}</details>`).join('');
   document.querySelectorAll('#linkstrip details').forEach((d) => d.addEventListener('toggle', () => { d.open ? openRoles.add(d.dataset.role) : openRoles.delete(d.dataset.role); }));
   document.querySelectorAll('#linkstrip figure').forEach((f) => f.onclick = (e) => { if (!e.target.closest('button')) openLinked(f.dataset.id); });
   if (rankable) wireRanking();
   document.querySelectorAll('#linkstrip [data-star]').forEach((b) => b.onclick = () => starLinked(b.dataset.star, b.dataset.on !== '1'));
+  document.querySelectorAll('#linkstrip [data-face]').forEach((b) => b.onclick = () => setFace(b.dataset.face));
   document.querySelectorAll('#linkstrip [data-plus]').forEach((b) => b.onclick = () => sendToPromptForge(`${cur ? '/api/characters/' + encodeURIComponent(cur.slug) : ''}/slots/${encodeURIComponent(b.dataset.plus)}/send-to-promptforge`));
   document.querySelectorAll('#linkstrip [data-add]').forEach((b) => b.onclick = () => pickFile(b.dataset.add, null));
   document.querySelectorAll('#linkstrip [data-replace]').forEach((b) => b.onclick = () => pickFile(b.closest('details').dataset.role, b.dataset.replace));
@@ -389,10 +390,19 @@ function wireRanking() {
     await saveOrder(strip.closest('details').dataset.role, moveItem(ids, from, to), fig.dataset.id);
   }));
 }
+// Star is a per-picture flag (record.star). It does not choose the face picture.
 async function starLinked(id, on) {
   if (!cur || !cur.slug || cur.sample) return;
-  try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {primary: on}}); } catch (err) { return alert('Star failed: ' + err.message); }
-  await showLinked(cur); refresh(false);  // the sidebar thumbnail follows primaryImage
+  try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {star: on}}); $('linkmsg').textContent = on ? 'Starred.' : 'Unstarred.'; }
+  catch (err) { console.error('starLinked failed', { id, on }, err); $('linkmsg').textContent = 'Could not change the star: ' + err.message; }
+  await showLinked(cur); refresh(false);  // a failed PATCH still redraws from the server, so the strip shows the real star
+}
+// Face is the single picture per entry that the sidebar thumbnail follows (record.primary).
+async function setFace(id) {
+  if (!cur || !cur.slug || cur.sample) return;
+  try { await api(`${linkBase()}/${id}`, {method: 'PATCH', body: {primary: true}}); $('linkmsg').textContent = 'Face picture set.'; }
+  catch (err) { console.error('setFace failed', { id }, err); $('linkmsg').textContent = 'Could not set the face picture: ' + err.message; }
+  await showLinked(cur); refresh(false);  // redraw from the server; the sidebar thumbnail follows primaryImage
 }
 let pending = null;  // {role, replace}: what the next chosen file is for
 function pickFile(role, replaceId) { pending = {role, replace: replaceId}; $('linkFile').value = ''; $('linkFile').click(); }

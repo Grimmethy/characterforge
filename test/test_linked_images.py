@@ -159,5 +159,19 @@ class RouteTests(Base):
         self.assertEqual((tuple(d["roles"]), tuple(d["verdicts"])), (L.roles(), L.VERDICTS))
 
 
+class TemplateTests(unittest.TestCase):
+    def test_strip_template_has_separate_star_and_face_controls(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "app.js")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn('data-star="${esc(r.id)}" data-on="${r.star ? 1 : 0}"', src)  # star control keys on star
+        self.assertIn('data-face="${esc(r.id)}"', src)  # separate face control
+        self.assertIn("} star</button>", src)
+        self.assertIn("} face</button>", src)
+        self.assertIn("body: {star: on}", src)
+        self.assertIn("body: {primary: true}", src)
+        self.assertNotIn('data-on="${r.primary ? 1 : 0}" title="${r.primary ? \'Unstar', src)
+
+
 if __name__ == "__main__":
     unittest.main()

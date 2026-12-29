@@ -26,7 +26,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/test_jobs.py` -- Tests for job submission, status tracking, pending counts, and death account request handling.
 - `test/test_linked_images.py` -- Unit tests for the linked images store and Flask API routes.
 - `test/test_linked_order.py` -- Tests the linked images ranking and reorder logic.
-- `test/test_linked_roles.py` -- Tests for linked image roles, naming, caps, and primary image logic.
+- `test/test_linked_roles.py` -- It contains Python unittest tests for linked image roles, naming, caps, replace, primary, and primary image behavior.
 - `test/test_linked_trash.py` -- Tests for linked image trash, purge, and restore functionality.
 - `test/test_regen.py` -- Tests the image regeneration workflow including validation, submission, and status polling.
 - `test/test_render_profile_load.py` -- Tests that a render profile JSON file conforms to its expected schema.
@@ -46,7 +46,7 @@ Back to the [[doc/index/characterforge|repo map]].
 - `test/__init__.py` -- Makes test/ a package to import repo test files instead of the standard library test package.
 - `test/api.test.js` -- Tests the web API helper for correct request formatting and error handling.
 - `test/common.writeJsonAtomic.test.js` -- Tests atomic JSON writing and JSON reading with missing and truncated file handling.
-- `test/death-account.test.js` -- Tests the death-account module's nextDeathAccountTask, applyDeathAccount, and validateAccount functions.
+- `test/death-account.test.js` -- Tests for death account task selection, validation, application, and indexing.
 - `test/regen-prompt.test.js` -- The file contains JavaScript tests for a regen-prompt module including registration, task flow, and validation tests.
 - `test/sidebar-filters.test.js` -- Tests for sidebar filter logic including initial state, active count, and summary text.
 - `test/tab.test.js` -- Tests the CharacterForge dashboard tab script's startup and iframe embedding behavior.

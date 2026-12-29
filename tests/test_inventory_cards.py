@@ -100,6 +100,41 @@ class MakeCardTest(unittest.TestCase):
         front = json.loads(text.split("---\n", 2)[1])
         self.assertNotIn(PRODUCT, front["name"])
 
+    def test_distinct_pieces_make_two_separate_cards(self):
+        first = inventory_cards.make_card(self.piece("SF-1", name=PRODUCT))
+        before = store.get(first["slug"])
+        second = inventory_cards.make_card(self.piece("SB-2", name="Moon Owl"))
+        self.assertTrue(first["created"])
+        self.assertTrue(second["created"])
+        self.assertNotEqual(first["slug"], second["slug"])
+        self.assertEqual(len(self.card_files()), 2)
+        after = store.get(first["slug"])
+        self.assertEqual(after["name"], before["name"])
+        self.assertIn(("ref:" + PRODUCT).lower(), [t.lower() for t in after["tags"]])
+
+    def test_repeat_call_leaves_card_bytes_unchanged(self):
+        first = inventory_cards.make_card(self.piece("SF-1"))
+        path = os.path.join(self.tmp, first["slug"] + ".md")
+        with open(path, "rb") as fh:
+            before = fh.read()
+        second = inventory_cards.make_card(self.piece("SF-1"))
+        with open(path, "rb") as fh:
+            after = fh.read()
+        self.assertFalse(second["created"])
+        self.assertEqual(second["slug"], first["slug"])
+        self.assertEqual(after, before)
+        self.assertEqual(len(self.card_files()), 1)
+
+    def test_existing_hand_written_card_is_returned_not_duplicated(self):
+        store.save_detail({"name": "Hand Card", "tags": ["ref:" + PRODUCT]})
+        out = inventory_cards.make_card(self.piece("SF-7"))
+        self.assertFalse(out["created"])
+        self.assertEqual(out["slug"], "Hand_Card")
+        self.assertEqual(self.card_files(), ["Hand_Card.md"])
+        tags = [t.lower() for t in store.get(out["slug"])["tags"]]
+        self.assertIn("inv:sf-7", tags)
+        self.assertIn(("ref:" + PRODUCT).lower(), tags)
+
 
 if __name__ == "__main__":
     unittest.main()

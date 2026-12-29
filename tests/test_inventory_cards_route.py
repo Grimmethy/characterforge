@@ -2,6 +2,7 @@
 
 Run from the repo root: python3 -m unittest tests.test_inventory_cards_route -v
 Synthetic data only; every test points store.USER_DIR, store.SAMPLE_DIR and images.IMAGES_DIR at its own temp folders."""
+import hashlib
 import io
 import os
 import shutil
@@ -99,6 +100,29 @@ class InventoryCardsRouteTest(unittest.TestCase):
         self.assertEqual(body["photos_added"], 1)
         self.assertEqual([e["file"] for e in body["photo_errors"]], ["front.gif"])
         self.assertEqual(len(self.linked(body["slug"])), 1)
+
+
+    def test_stored_bytes_and_sha256_match_the_uploaded_photos(self):
+        r = self.post(photos=[(PNG, "front.png"), (PNG2, "side.png")])
+        body = r.get_json()
+        d = linked_images._dir(body["slug"])
+        recs = self.linked(body["slug"])
+        expected = {hashlib.sha256(PNG).hexdigest(): PNG, hashlib.sha256(PNG2).hexdigest(): PNG2}
+        self.assertEqual(sorted(rec["provenance"]["sha256"] for rec in recs), sorted(expected))
+        for rec in recs:
+            with open(os.path.join(d, rec["file"]), "rb") as fh:
+                stored = fh.read()
+            self.assertEqual(stored, expected[rec["provenance"]["sha256"]])
+            self.assertEqual(hashlib.sha256(stored).hexdigest(), rec["provenance"]["sha256"])
+
+    def test_second_piece_with_another_code_gets_its_own_card(self):
+        first = self.post(code="SF-1", photos=[(PNG, "front.png")]).get_json()
+        second = self.post(code="SF-2", name="Other Fox", photos=[(PNG2, "side.png")]).get_json()
+        self.assertTrue(second["created"])
+        self.assertNotEqual(first["slug"], second["slug"])
+        self.assertEqual(len(self.card_files()), 2)
+        self.assertEqual(len(self.linked(first["slug"])), 1)
+        self.assertEqual(len(self.linked(second["slug"])), 1)
 
 
 if __name__ == "__main__":

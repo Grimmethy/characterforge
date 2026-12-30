@@ -129,6 +129,31 @@ class RoleTests(Base):
                 L.update(SLUG, a["id"], parts=bad)
 
 
+    def test_star_is_per_picture_and_separate_from_primary(self):
+        a = L.add(SLUG, png(1), ".png", "pose")
+        b = L.add(SLUG, png(2), ".png", "pose")
+
+        def stars():
+            return {r["id"]: r["star"] for r in L.list_images(SLUG)}
+
+        self.assertEqual(stars(), {a["id"]: False, b["id"]: False})
+        L.update(SLUG, a["id"], star=True)
+        self.assertEqual(stars(), {a["id"]: True, b["id"]: False})
+        self.assertEqual({r["id"]: r["primary"] for r in L.list_images(SLUG)}, {a["id"]: False, b["id"]: False})
+        L.update(SLUG, b["id"], primary=True)
+        self.assertEqual(stars(), {a["id"]: True, b["id"]: False})
+        L.update(SLUG, b["id"], note="x")
+        self.assertEqual(stars(), {a["id"]: True, b["id"]: False})
+
+    def test_star_is_saved_in_the_json_record(self):
+        a = L.add(SLUG, png(1), ".png", "pose")
+        L.update(SLUG, a["id"], star=True)
+        jpath = os.path.splitext(L.file_path(SLUG, a["id"]))[0] + ".json"
+        with open(jpath, encoding="utf-8") as fh:
+            rec = json.load(fh)
+        self.assertIs(rec["star"], True)
+
+
 @unittest.skipIf(appmod is None, "Flask not installed")
 class RoleRouteTests(Base):
     def setUp(self):

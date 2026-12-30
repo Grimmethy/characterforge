@@ -13,8 +13,8 @@ Back to the [[doc/index/characterforge|repo map]].
 - `tests/test_history_compaction.py` -- It defines unittest cases for history compaction, conversion, and captivity events using synthetic data.
 - `tests/test_images_job_error.py` -- Tests for the images job rejection message helper function.
 - `tests/test_importer_logging.py` -- Tests that malformed YAML preset logging includes the file path and produces an error report entry.
-- `tests/test_inventory_cards.py` -- A Python test file containing unit tests for the inventory_cards module using synthetic data.
-- `tests/test_inventory_cards_route.py` -- Unit tests for the inventory cards route using synthetic data and temporary directories.
+- `tests/test_inventory_cards.py` -- A Python unittest file testing the inventory_cards module with synthetic data and temp folders.
+- `tests/test_inventory_cards_route.py` -- A Python unittest file testing a Flask POST endpoint for inventory cards with synthetic PNG photos.
 - `tests/test_inventory_routes_wired.py` -- A Python unittest verifying that the Flask app registers a POST route at /api/inventory-cards and that all other routes match a baseline dictionary.
 - `tests/test_phone_layout.py` -- Tests verify a CSS media query block stacks the body and adjusts side and main layout rules.
 - `tests/test_render_profile_load.py` -- Tests that a render profile JSON file conforms to its expected schema.

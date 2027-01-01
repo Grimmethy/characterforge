@@ -9,7 +9,7 @@
 
 - [[doc/index/characterforge-root|./]] -- 7 files
 - [[doc/index/characterforge-docs|Docs/]] -- 6 files
-- [[doc/index/characterforge-am|am/]] -- 9 files
+- [[doc/index/characterforge-am|am/]] -- 11 files
 - [[doc/index/characterforge-characters|characters/]] -- 1 file
 - [[doc/index/characterforge-data|data/]] -- 5 files
 - [[doc/index/characterforge-data-age-charts|data/age-charts/]] -- 3 files

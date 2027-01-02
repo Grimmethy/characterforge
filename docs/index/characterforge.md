@@ -9,7 +9,7 @@
 
 - [[doc/index/characterforge-root|./]] -- 7 files
 - [[doc/index/characterforge-docs|Docs/]] -- 6 files
-- [[doc/index/characterforge-am|am/]] -- 9 files
+- [[doc/index/characterforge-am|am/]] -- 11 files
 - [[doc/index/characterforge-characters|characters/]] -- 1 file
 - [[doc/index/characterforge-data|data/]] -- 5 files
 - [[doc/index/characterforge-data-age-charts|data/age-charts/]] -- 3 files
@@ -23,7 +23,7 @@
 - [[doc/index/characterforge-scripts|scripts/]] -- 1 file
 - [[doc/index/characterforge-server|server/]] -- 2 files
 - [[doc/index/characterforge-server-core|server/core/]] -- 20 files
-- [[doc/index/characterforge-test|test/]] -- 36 files
+- [[doc/index/characterforge-test|test/]] -- 37 files
 - [[doc/index/characterforge-tests|tests/]] -- 16 files
 - [[doc/index/characterforge-ui|ui/]] -- 1 file
 - [[doc/index/characterforge-web|web/]] -- 6 files

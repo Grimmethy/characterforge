@@ -107,6 +107,19 @@ class StoreTests(Base):
             L.add(self.sample, PNG, ".png", "other")
         self.assertEqual(L.list_images(self.sample), [])
 
+    def test_star_keeps_first_picture_starred_when_second_is_starred(self):
+        """After starring picture A then picture B, both remain starred (kills web/app.js:402 || -> && mutant)."""
+        a = L.add(SLUG, PNG, ".png", "other")
+        b = L.add(SLUG, PNG, ".png", "other")
+        ra = L.update(SLUG, a["id"], star=True)
+        self.assertTrue(ra["star"])
+        rb = L.update(SLUG, b["id"], star=True)
+        self.assertTrue(rb["star"])
+        ra2 = L.update(SLUG, a["id"], star=True)
+        self.assertTrue(ra2["star"])
+        self.assertEqual(L.update(SLUG, a["id"], star=False)["star"], False)
+        self.assertTrue(L.update(SLUG, b["id"], star=True)["star"])
+
 
 @unittest.skipIf(appmod is None, "Flask not installed")
 class RouteTests(Base):
